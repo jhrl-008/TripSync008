@@ -1,1386 +1,2539 @@
-# TripSplit008
-import React, { useState, useMemo, useEffect } from 'react';
-import {
-  MapPin,
-  Plus,
-  Trash2,
-  Edit3,
-  Check,
-  X,
-  Users,
-  Calendar,
-  DollarSign,
-  ArrowRight,
-  ArrowUp,
-  ArrowDown,
-  Plane,
-  Train,
-  Car,
-  Ship,
-  Clock,
-  Heart,
-  Sparkles,
-  Copy,
-  CheckCircle2,
-  Receipt,
-  RefreshCw,
-  UserPlus,
-  Share2,
-  Building2,
-  Utensils,
-  Ticket,
-  Briefcase,
-  Navigation,
-  Activity,
-  Wallet,
-  Scale,
-  AlertCircle,
-  Send,
-  Map as MapIcon,
-  Timer,
-  LogIn,
-  LogOut,
-  PauseCircle,
-  Play,
-  Compass as CompassRose
-} from 'lucide-react';
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TripSync — Collaborative Group Trip Planner & Smart Expense Settlement</title>
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & ZERO-DEPENDENCY MODERN CSS SYSTEM
+       ========================================================================== */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-muted: #f1f5f9;
+      --border-light: #e2e8f0;
+      --border-mid: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
 
-// ============================================================================
-// CONSTANTS & CURRENCY CONFIGURATION
-// ============================================================================
+      --terracotta-50: #fdf6f3;
+      --terracotta-100: #fbeae3;
+      --terracotta-200: #f7d3c5;
+      --terracotta-500: #dc643c;
+      --terracotta-600: #c84d27;
+      --terracotta-700: #a73c1d;
 
-const CURRENCIES = {
-  USD: { symbol: '$', code: 'USD', name: 'US Dollar', rate: 1 },
-  EUR: { symbol: '€', code: 'EUR', name: 'Euro', rate: 0.92 },
-  GBP: { symbol: '£', code: 'GBP', name: 'British Pound', rate: 0.79 },
-  INR: { symbol: '₹', code: 'INR', name: 'Indian Rupee', rate: 84.0 },
-  JPY: { symbol: '¥', code: 'JPY', name: 'Japanese Yen', rate: 152.0 }
-};
+      --royal-50: #f2f5fc;
+      --royal-100: #e3e9f9;
+      --royal-200: #c8d4f3;
+      --royal-600: #3d4ec0;
+      --royal-700: #323ea1;
+      --royal-900: #232c6b;
 
-const TRANSPORT_MODES = {
-  flight: {
-    label: 'Flight',
-    icon: Plane,
-    color: 'text-sky-600 bg-sky-50 border-sky-200',
-    stroke: '#0284c7',
-    badgeBg: 'bg-sky-600'
-  },
-  train: {
-    label: 'Bullet Train',
-    icon: Train,
-    color: 'text-indigo-600 bg-indigo-50 border-indigo-200',
-    stroke: '#4f46e5',
-    badgeBg: 'bg-indigo-600'
-  },
-  car: {
-    label: 'Rental Car',
-    icon: Car,
-    color: 'text-amber-600 bg-amber-50 border-amber-200',
-    stroke: '#d97706',
-    badgeBg: 'bg-amber-600'
-  },
-  ferry: {
-    label: 'Ferry',
-    icon: Ship,
-    color: 'text-teal-600 bg-teal-50 border-teal-200',
-    stroke: '#0d9488',
-    badgeBg: 'bg-teal-600'
-  }
-};
+      --emerald-50: #ecfdf5;
+      --emerald-100: #d1fae5;
+      --emerald-200: #a7f3d0;
+      --emerald-600: #059669;
+      --emerald-700: #047857;
 
-// ============================================================================
-// DURATION PARSING & FORMATTING HELPERS (TRAVEL & HALT TIMINGS)
-// ============================================================================
+      --amber-50: #fffbeb;
+      --amber-100: #fef3c7;
+      --amber-200: #fde68a;
+      --amber-600: #d97706;
+      --amber-800: #92400e;
 
-function parseDurationToMinutes(str) {
-  if (!str) return 0;
-  const text = String(str).toLowerCase();
-  let totalMinutes = 0;
-  const daysMatch = text.match(/(\d+)\s*d/);
-  const hoursMatch = text.match(/(\d+)\s*h/);
-  const minsMatch = text.match(/(\d+)\s*m/);
+      --rose-50: #fff1f2;
+      --rose-100: #ffe4e6;
+      --rose-200: #fecdd3;
+      --rose-600: #e11d48;
+      --rose-700: #be123c;
 
-  if (daysMatch) totalMinutes += parseInt(daysMatch[1], 10) * 24 * 60;
-  if (hoursMatch) totalMinutes += parseInt(hoursMatch[1], 10) * 60;
-  if (minsMatch) totalMinutes += parseInt(minsMatch[1], 10);
-
-  if (!daysMatch && !hoursMatch && !minsMatch) {
-    const numeric = parseFloat(text);
-    if (!isNaN(numeric)) totalMinutes += Math.round(numeric * 60);
-  }
-  return totalMinutes;
-}
-
-function formatMinutesCompact(totalMins) {
-  if (!totalMins || totalMins <= 0) return '0m';
-  const days = Math.floor(totalMins / (24 * 60));
-  const remAfterDays = totalMins % (24 * 60);
-  const hours = Math.floor(remAfterDays / 60);
-  const mins = remAfterDays % 60;
-
-  const parts = [];
-  if (days > 0) parts.push(`${days}d`);
-  if (hours > 0) parts.push(`${hours}h`);
-  if (mins > 0) parts.push(`${mins}m`);
-  return parts.join(' ');
-}
-
-function getDefaultMapCoords(index) {
-  const presets = [
-    { x: 76, y: 36 },
-    { x: 63, y: 48 },
-    { x: 42, y: 60 },
-    { x: 31, y: 69 },
-    { x: 20, y: 54 },
-    { x: 52, y: 34 }
-  ];
-  return presets[index % presets.length];
-}
-
-// ... existing code ...
-// ============================================================================
-// REALISTIC DEMO TEMPLATES
-// ============================================================================
-
-const DEMO_TRIP_JAPAN = {
-  title: 'Japan Autumn Expedition 2026',
-  startDate: '2026-11-04',
-  endDate: '2026-11-15',
-  currency: 'USD',
-  members: [
-    { id: 'm1', name: 'Alex Rivera', initials: 'AR', color: 'bg-indigo-600', online: true, role: 'Trip Lead' },
-    { id: 'm2', name: 'Sarah Chen', initials: 'SC', color: 'bg-emerald-600', online: true, role: 'Route Planner' },
-    { id: 'm3', name: 'Marcus Vance', initials: 'MV', color: 'bg-amber-600', online: true, role: 'Foodie' },
-    { id: 'm4', name: 'Priya Patel', initials: 'PP', color: 'bg-rose-600', online: false, role: 'Treasurer' }
-  ],
-  stops: [
-    {
-      id: 's1',
-      city: 'Tokyo',
-      region: 'Kanto',
-      nights: 4,
-      transportFromPrev: 'flight',
-      distanceKm: 0,
-      travelDuration: '0m',
-      travelTime: 'Arrival Hub (NRT/HND)',
-      arrivalTime: 'Day 1 • 02:30 PM',
-      haltDuration: '92h 30m',
-      departureTime: 'Day 5 • 11:00 AM',
-      mapCoords: { x: 76, y: 38 },
-      accommodation: 'Park Hotel Tokyo (Shiodome)',
-      estimatedCost: 1450,
-      notes: 'Base in Shiodome for easy Yamanote Line & Ginza access.',
-      activities: [
-        { id: 'a1', title: 'teamLab Planets & Toyosu Fish Market', time: 'Day 2 • 08:30 AM', votes: ['m1', 'm2', 'm3', 'm4'] },
-        { id: 'a2', title: 'Shibuya Sky Sunset & Omoide Yokocho Izakaya', time: 'Day 2 • 05:00 PM', votes: ['m1', 'm3', 'm4'] },
-        { id: 'a3', title: 'Senso-ji Temple & Kappabashi Knife Street', time: 'Day 3 • 09:30 AM', votes: ['m2', 'm4'] }
-      ]
-    },
-    {
-      id: 's2',
-      city: 'Hakone',
-      region: 'Kanagawa',
-      nights: 2,
-      transportFromPrev: 'train',
-      distanceKm: 85,
-      travelDuration: '1h 25m',
-      travelTime: '1h 25m Romancecar',
-      arrivalTime: 'Day 5 • 12:25 PM',
-      haltDuration: '45h 35m',
-      departureTime: 'Day 7 • 10:00 AM',
-      mapCoords: { x: 64, y: 49 },
-      accommodation: 'Gora Kadan Ryokan & Onsen',
-      estimatedCost: 980,
-      notes: 'Ship main luggage directly from Tokyo to Kyoto via Yamato Transport.',
-      activities: [
-        { id: 'a4', title: 'Hakone Open-Air Museum & Picasso Pavilion', time: 'Day 5 • 01:00 PM', votes: ['m1', 'm2', 'm4'] },
-        { id: 'a5', title: 'Lake Ashi Pirate Sightseeing Cruise & Owakudani', time: 'Day 6 • 10:00 AM', votes: ['m1', 'm2', 'm3', 'm4'] }
-      ]
-    },
-    {
-      id: 's3',
-      city: 'Kyoto',
-      region: 'Kansai',
-      nights: 3,
-      transportFromPrev: 'train',
-      distanceKm: 375,
-      travelDuration: '2h 10m',
-      travelTime: '2h 10m Shinkansen',
-      arrivalTime: 'Day 7 • 12:10 PM',
-      haltDuration: '71h 20m',
-      departureTime: 'Day 10 • 11:30 AM',
-      mapCoords: { x: 43, y: 60 },
-      accommodation: 'The Celestine Kyoto Gion',
-      estimatedCost: 1220,
-      notes: 'Book Nishiki Market food tour and evening Gion walking route.',
-      activities: [
-        { id: 'a6', title: 'Fushimi Inari Sunrise Hike (Thousand Torii)', time: 'Day 8 • 06:30 AM', votes: ['m1', 'm2', 'm3'] },
-        { id: 'a7', title: 'Arashiyama Bamboo Grove & Tenryu-ji Zen Garden', time: 'Day 9 • 08:00 AM', votes: ['m2', 'm3', 'm4'] },
-        { id: 'a8', title: 'Pontocho Alley Kaiseki Dinner', time: 'Day 9 • 07:30 PM', votes: ['m1', 'm3', 'm4'] }
-      ]
-    },
-    {
-      id: 's4',
-      city: 'Osaka',
-      region: 'Kansai',
-      nights: 2,
-      transportFromPrev: 'train',
-      distanceKm: 56,
-      travelDuration: '28m',
-      travelTime: '28m Special Rapid',
-      arrivalTime: 'Day 10 • 11:58 AM',
-      haltDuration: '51h 02m',
-      departureTime: 'Day 12 • 03:00 PM',
-      mapCoords: { x: 31, y: 69 },
-      accommodation: 'Cross Hotel Osaka (Namba)',
-      estimatedCost: 790,
-      notes: 'Street food capital finale + easy KIX airport express departure.',
-      activities: [
-        { id: 'a9', title: 'Dotonbori Street Food Crawl (Takoyaki & Okonomiyaki)', time: 'Day 10 • 06:30 PM', votes: ['m1', 'm2', 'm3', 'm4'] },
-        { id: 'a10', title: 'Osaka Castle Park & Kuromon Ichiba Market', time: 'Day 11 • 10:00 AM', votes: ['m1', 'm4'] }
-      ]
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
-  ],
-  expenses: [
-// ... existing code ...
-const EMPTY_TRIP_TEMPLATE = {
-  title: 'New Collaborative Group Adventure',
-  startDate: '2026-12-15',
-  endDate: '2026-12-22',
-  currency: 'USD',
-  members: [
-    { id: 'm1', name: 'You (Organizer)', initials: 'YO', color: 'bg-indigo-600', online: true, role: 'Trip Lead' },
-    { id: 'm2', name: 'Sam Taylor', initials: 'ST', color: 'bg-emerald-600', online: true, role: 'Member' }
-  ],
-  stops: [
-    {
-      id: 's1',
-      city: 'Lisbon',
-      region: 'Portugal',
-      nights: 3,
-      transportFromPrev: 'flight',
-      distanceKm: 0,
-      travelDuration: '0m',
-      travelTime: 'Arrival Hub',
-      arrivalTime: 'Day 1 • 10:30 AM',
-      haltDuration: '72h 00m',
-      departureTime: 'Day 4 • 10:30 AM',
-      mapCoords: { x: 30, y: 58 },
-      accommodation: 'Baixa Boutique Hotel',
-      estimatedCost: 600,
-      notes: 'Explore Alfama and ride Tram 28.',
-      activities: [
-        { id: 'a1', title: 'Time Out Market Food Hall & Sunset Miradouro', time: 'Day 1 • 06:00 PM', votes: ['m1', 'm2'] }
-      ]
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-  ],
-  expenses: [],
-  activityLog: [
-    { id: 'log1', user: 'You', text: 'created a fresh trip workspace', time: 'Just now' }
-  ]
-};
 
-// ... existing code ...
-export default function App() {
-  // Core Trip State
-  const [trip, setTrip] = useState(DEMO_TRIP_JAPAN);
-  const [activeTab, setActiveTab] = useState('route'); // 'route' | 'expenses' | 'summary'
-  const [selectedStopId, setSelectedStopId] = useState('s1');
-  const [selectedLegStopId, setSelectedLegStopId] = useState('s2');
-  const [hoveredStopId, setHoveredStopId] = useState(null);
-  const [showRouteMap, setShowRouteMap] = useState(true);
-  const [activeUserId, setActiveUserId] = useState('m1'); // Who "you" are voting/acting as
-
-  // UI & Modal States
-// ... existing code ...
-  // Stop Creation / Editing State
-  const [showStopModal, setShowStopModal] = useState(false);
-  const [editingStop, setEditingStop] = useState(null);
-  const [stopForm, setStopForm] = useState({
-    city: '',
-    region: '',
-    nights: 2,
-    transportFromPrev: 'train',
-    distanceKm: 120,
-    travelDuration: '1h 30m',
-    travelTime: '1h 30m',
-    arrivalTime: 'Day 1 • 10:30 AM',
-    haltDuration: '48h 00m',
-    departureTime: 'Day 3 • 10:30 AM',
-    accommodation: '',
-    estimatedCost: 500,
-    notes: ''
-  });
-
-  // Activity Addition State
-// ... existing code ...
-  // Derived Metrics for Route, Travel Duration & Halt Timings
-  const routeMetrics = useMemo(() => {
-    const totalStops = trip.stops.length;
-    const totalNights = trip.stops.reduce((acc, s) => acc + (Number(s.nights) || 0), 0);
-    const totalDistance = trip.stops.reduce(
-      (acc, s, idx) => acc + (idx === 0 ? 0 : Number(s.distanceKm) || 0),
-      0
-    );
-    const estimatedItineraryBudget = trip.stops.reduce(
-      (acc, s) => acc + (Number(s.estimatedCost) || 0),
-      0
-    );
-
-    const totalTravelMinutes = trip.stops.reduce((acc, s, idx) => {
-      if (idx === 0) return acc;
-      return acc + parseDurationToMinutes(s.travelDuration || s.travelTime);
-    }, 0);
-
-    const totalHaltMinutes = trip.stops.reduce((acc, s) => {
-      const parsed = parseDurationToMinutes(s.haltDuration);
-      return acc + (parsed > 0 ? parsed : (Number(s.nights) || 0) * 24 * 60);
-    }, 0);
-
-    const totalTripMinutes = totalTravelMinutes + totalHaltMinutes;
-    const transitSharePct =
-      totalTripMinutes > 0 ? Math.min(100, Math.round((totalTravelMinutes / totalTripMinutes) * 100)) : 0;
-
-    return {
-      totalStops,
-      totalNights,
-      totalDistance,
-      estimatedItineraryBudget,
-      totalTravelMinutes,
-      totalHaltMinutes,
-      totalTravelFormatted: formatMinutesCompact(totalTravelMinutes),
-      totalHaltFormatted: formatMinutesCompact(totalHaltMinutes),
-      transitSharePct,
-      haltSharePct: Math.max(0, 100 - transitSharePct)
-    };
-  }, [trip.stops]);
-
-  // Derived Settlement Engine Output
-// ... existing code ...
-  // Active Stop Object
-  const activeStop = useMemo(() => {
-    return trip.stops.find((s) => s.id === selectedStopId) || trip.stops[0] || null;
-  }, [trip.stops, selectedStopId]);
-
-  const activeStopIndex = useMemo(() => {
-    if (!activeStop) return -1;
-    return trip.stops.findIndex((s) => s.id === activeStop.id);
-  }, [trip.stops, activeStop]);
-
-  // Active Transit Leg Object (to reach selected leg stop)
-  const activeLegStop = useMemo(() => {
-    const found = trip.stops.find((s, idx) => idx > 0 && s.id === selectedLegStopId);
-    if (found) return found;
-    return trip.stops.length > 1 ? trip.stops[1] : null;
-  }, [trip.stops, selectedLegStopId]);
-
-  // ============================================================================
-  // HANDLERS: COLLABORATORS & HEADER
-// ... existing code ...
-  const openAddStopModal = () => {
-    setEditingStop(null);
-    const nextDay = routeMetrics.totalNights + 1;
-    setStopForm({
-      city: '',
-      region: '',
-      nights: 2,
-      transportFromPrev: 'train',
-      distanceKm: 140,
-      travelDuration: '1h 45m',
-      travelTime: '1h 45m Express',
-      arrivalTime: `Day ${nextDay} • 11:30 AM`,
-      haltDuration: '47h 00m',
-      departureTime: `Day ${nextDay + 2} • 10:30 AM`,
-      accommodation: '',
-      estimatedCost: 550,
-      notes: ''
-    });
-    setShowStopModal(true);
-  };
-
-  const openEditStopModal = (stop) => {
-    setEditingStop(stop);
-    setStopForm({
-      city: stop.city,
-      region: stop.region || '',
-      nights: stop.nights,
-      transportFromPrev: stop.transportFromPrev || 'train',
-      distanceKm: stop.distanceKm || 0,
-      travelDuration: stop.travelDuration || stop.travelTime || '1h 30m',
-      travelTime: stop.travelTime || stop.travelDuration || '1h 30m',
-      arrivalTime: stop.arrivalTime || 'Day 1 • 10:30 AM',
-      haltDuration: stop.haltDuration || `${(Number(stop.nights) || 1) * 24}h 00m`,
-      departureTime: stop.departureTime || 'Day 3 • 10:30 AM',
-      accommodation: stop.accommodation || '',
-      estimatedCost: stop.estimatedCost || 0,
-      notes: stop.notes || ''
-    });
-    setShowStopModal(true);
-  };
-
-  const handleSaveStop = (e) => {
-    e.preventDefault();
-    if (!stopForm.city.trim()) return;
-    const actor = trip.members.find((m) => m.id === activeUserId) || trip.members[0];
-    const cleanTravelDuration = stopForm.travelDuration.trim() || '1h 30m';
-
-    if (editingStop) {
-      setTrip((prev) => ({
-        ...prev,
-        stops: prev.stops.map((s) =>
-          s.id === editingStop.id
-            ? {
-                ...s,
-                ...stopForm,
-                travelDuration: cleanTravelDuration,
-                travelTime: stopForm.travelTime.trim() || cleanTravelDuration,
-                nights: Math.max(0, Number(stopForm.nights) || 0),
-                distanceKm: Math.max(0, Number(stopForm.distanceKm) || 0),
-                estimatedCost: Math.max(0, Number(stopForm.estimatedCost) || 0)
-              }
-            : s
-        )
-      }));
-      pushActivity(actor.name, `updated stop & halt timings for ${stopForm.city}`);
-      triggerToast(`Updated ${stopForm.city} timings & route`);
-    } else {
-      const newStop = {
-        id: `s-${Date.now()}`,
-        ...stopForm,
-        travelDuration: cleanTravelDuration,
-        travelTime: stopForm.travelTime.trim() || cleanTravelDuration,
-        mapCoords: getDefaultMapCoords(trip.stops.length),
-        nights: Math.max(0, Number(stopForm.nights) || 0),
-        distanceKm: Math.max(0, Number(stopForm.distanceKm) || 0),
-        estimatedCost: Math.max(0, Number(stopForm.estimatedCost) || 0),
-        activities: []
-      };
-      setTrip((prev) => ({
-        ...prev,
-        stops: [...prev.stops, newStop]
-      }));
-      setSelectedStopId(newStop.id);
-      setSelectedLegStopId(newStop.id);
-      pushActivity(actor.name, `added ${newStop.city} (${cleanTravelDuration} transit) to route`);
-      triggerToast(`Added ${newStop.city} to route`);
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
     }
-    setShowStopModal(false);
-  };
 
-  const handleSelectStopAndLeg = (stop, idx) => {
-    setSelectedStopId(stop.id);
-    if (idx > 0) {
-      setSelectedLegStopId(stop.id);
-    } else if (trip.stops.length > 1) {
-      setSelectedLegStopId(trip.stops[1].id);
+    button, input, select {
+      font-family: inherit;
     }
-  };
 
-  const handleMoveStop = (index, direction) => {
-// ... existing code ...
-        {/* ==================================================================== */}
-        {/* TAB 1: MULTI-STOP ROUTE PLANNER & INTERACTIVE ITINERARY              */}
-        {/* ==================================================================== */}
-        {activeTab === 'route' && (
-          <div className="space-y-6">
-            {/* Top Route KPI Strip (Includes Cumulative Transit Time & Halt Time) */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                  <MapPin className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">Destinations</p>
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {routeMetrics.totalStops} Stops • {routeMetrics.totalNights}n
-                  </p>
-                </div>
-              </div>
+    /* ==========================================================================
+       2. LAYOUT & HEADER
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
 
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                  <Navigation className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">Total Distance</p>
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {routeMetrics.totalDistance.toLocaleString()} km
-                  </p>
-                </div>
-              </div>
+    header.app-header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border-light);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: var(--shadow-xs);
+    }
 
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                  <Timer className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">Total Transit Time</p>
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {routeMetrics.totalTravelFormatted}
-                  </p>
-                </div>
-              </div>
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 0;
+    }
 
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
-                  <PauseCircle className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">Total Halt / Stay</p>
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {routeMetrics.totalHaltFormatted}
-                  </p>
-                </div>
-              </div>
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
 
-              <div className="col-span-2 lg:col-span-1 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <DollarSign className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">Est. Budget</p>
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {formatMoney(routeMetrics.estimatedItineraryBudget)}
-                  </p>
-                </div>
-              </div>
+    .brand-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--terracotta-500), var(--royal-700));
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .trip-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand-name {
+      font-weight: 800;
+      font-size: 1.125rem;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .trip-name {
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--terracotta-600);
+    }
+
+    .trip-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Pills & Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-active {
+      background: var(--emerald-50);
+      color: var(--emerald-700);
+      border-color: var(--emerald-200);
+    }
+
+    .badge-closed {
+      background: var(--royal-50);
+      color: var(--royal-700);
+      border-color: var(--royal-200);
+    }
+
+    .badge-amber {
+      background: var(--amber-50);
+      color: var(--amber-800);
+      border-color: var(--amber-200);
+    }
+
+    .badge-neutral {
+      background: var(--bg-muted);
+      color: var(--text-secondary);
+      border-color: var(--border-light);
+    }
+
+    .badge-royal {
+      background: var(--royal-50);
+      color: var(--royal-700);
+      border-color: var(--royal-200);
+    }
+
+    .badge-terracotta {
+      background: var(--terracotta-50);
+      color: var(--terracotta-700);
+      border-color: var(--terracotta-200);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--terracotta-600);
+      color: #fff;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .btn-primary:hover {
+      background: var(--terracotta-700);
+    }
+
+    .btn-royal {
+      background: var(--royal-600);
+      color: #fff;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .btn-royal:hover {
+      background: var(--royal-700);
+    }
+
+    .btn-dark {
+      background: var(--text-primary);
+      color: #fff;
+    }
+
+    .btn-dark:hover {
+      background: #1e293b;
+    }
+
+    .btn-outline {
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      border-color: var(--border-mid);
+    }
+
+    .btn-outline:hover {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      border-radius: var(--radius-sm);
+    }
+
+    .viewer-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-muted);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    .viewer-box select {
+      background: transparent;
+      border: none;
+      font-weight: 700;
+      color: var(--text-primary);
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      border-top: 1px solid var(--bg-muted);
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 11px 16px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active {
+      color: var(--terracotta-600);
+      border-bottom-color: var(--terracotta-600);
+    }
+
+    .tab-count {
+      background: var(--bg-muted);
+      color: var(--text-secondary);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       3. MAIN CONTENT, CARDS & GRIDS
+       ========================================================================== */
+    main.main-content {
+      flex: 1;
+      padding: 22px 0 48px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xs);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .card-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .card-body {
+      padding: 18px 20px;
+    }
+
+    /* Closed Trip Banner */
+    .closed-banner {
+      background: linear-gradient(125deg, var(--royal-900), var(--royal-700) 55%, var(--terracotta-700));
+      color: #fff;
+      border-radius: var(--radius-lg);
+      padding: 18px 22px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .kpi-label {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-value {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin-top: 6px;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* Two-column split layouts */
+    .grid-route {
+      display: grid;
+      grid-template-columns: 5fr 7fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    .grid-members {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* ==========================================================================
+       4. ROUTE TIMELINE & SVG MAP
+       ========================================================================== */
+    .stop-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-light);
+      background: var(--bg-card);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .stop-card:hover {
+      border-color: var(--border-mid);
+      background: var(--bg-subtle);
+    }
+
+    .stop-card.selected {
+      background: var(--terracotta-50);
+      border-color: var(--terracotta-500);
+    }
+
+    .stop-index {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .leg-connector {
+      position: relative;
+      padding: 8px 0 8px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .leg-connector::before {
+      content: "";
+      position: absolute;
+      left: 13px;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--border-mid);
+    }
+
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid var(--border-mid);
+      background: var(--bg-subtle);
+    }
+
+    .mode-pill select {
+      border: none;
+      background: transparent;
+      font-weight: 700;
+      font-size: 0.75rem;
+      color: inherit;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Animated SVG Path */
+    @keyframes dashMove {
+      to {
+        stroke-dashoffset: -28;
+      }
+    }
+
+    .svg-animated-route {
+      stroke-dasharray: 8 6;
+      animation: dashMove 1.3s linear infinite;
+    }
+
+    .map-wrapper {
+      background: #fcfaf5;
+      padding: 14px;
+    }
+
+    .map-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: var(--radius-md);
+      border: 1px solid #fde68a;
+      background: #fdfbf6;
+    }
+
+    /* Destination Guide Box */
+    .guide-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .guide-box {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-light);
+    }
+
+    .guide-box.sights {
+      background: var(--royal-50);
+      border-color: var(--royal-200);
+    }
+
+    .guide-box.food {
+      background: var(--terracotta-50);
+      border-color: var(--terracotta-200);
+    }
+
+    .guide-box h4 {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+
+    .guide-box ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+
+    .guide-box li {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .tip-box {
+      background: var(--amber-50);
+      border: 1px solid var(--amber-200);
+      color: var(--amber-800);
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.78rem;
+    }
+
+    /* ==========================================================================
+       5. ACTIVITY LOG, EXPENSES & MEMBERS
+       ========================================================================== */
+    .activity-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--bg-muted);
+      font-size: 0.8rem;
+    }
+
+    .activity-item:last-child {
+      border-bottom: none;
+    }
+
+    .expense-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .participant-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    .chip-included {
+      background: var(--emerald-50);
+      color: var(--emerald-700);
+      border: 1px solid var(--emerald-200);
+    }
+
+    .chip-excluded {
+      background: var(--bg-muted);
+      color: var(--text-muted);
+      border: 1px solid var(--border-light);
+      text-decoration: line-through;
+    }
+
+    .avatar-circle {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.88rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       6. ANALYTICS CHARTS & SETTLEMENT TRANSFERS
+       ========================================================================== */
+    .transfer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 15px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-light);
+      background: var(--bg-card);
+      margin-bottom: 10px;
+    }
+
+    .transfer-row.settled {
+      background: var(--bg-subtle);
+      opacity: 0.68;
+    }
+
+    .bar-chart-container {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      height: 190px;
+      padding: 20px 10px 6px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .bar-fill {
+      width: 100%;
+      max-width: 42px;
+      border-radius: 8px 8px 0 0;
+      transition: height 0.4s ease;
+      min-height: 4px;
+    }
+
+    .bar-val {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .bar-lbl {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    .cat-row {
+      margin-bottom: 14px;
+    }
+
+    .cat-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+
+    .cat-track {
+      width: 100%;
+      height: 10px;
+      background: var(--bg-muted);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .cat-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+
+    /* ==========================================================================
+       7. MODALS, FORMS & TOASTS
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-box {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-light);
+      width: 100%;
+      max-width: 480px;
+      box-shadow: var(--shadow-md);
+      overflow: hidden;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-mid);
+      font-size: 0.85rem;
+      color: var(--text-primary);
+      background: var(--bg-card);
+      outline: none;
+    }
+
+    .form-control:focus {
+      border-color: var(--terracotta-500);
+      box-shadow: 0 0 0 3px rgba(220, 100, 60, 0.14);
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .checkbox-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg-subtle);
+      padding: 10px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-light);
+    }
+
+    .checkbox-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 9px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+
+    /* Toast Notifications */
+    .toast-stack {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      width: calc(100% - 36px);
+      pointer-events: none;
+    }
+
+    .toast-msg {
+      background: #0f172a;
+      color: #fff;
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.78rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      border-left: 4px solid var(--terracotta-500);
+      pointer-events: auto;
+    }
+
+    .toast-msg.warning {
+      border-left-color: var(--amber-600);
+    }
+
+    .toast-msg.info {
+      border-left-color: var(--royal-600);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 960px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .grid-route,
+      .grid-2,
+      .grid-members {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid,
+      .guide-grid,
+      .form-row-2,
+      .checkbox-grid {
+        grid-template-columns: 1fr;
+      }
+      .header-top {
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Toast Container -->
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP STICKY APPLICATION HEADER                                         -->
+  <!-- ===================================================================== -->
+  <header class="app-header">
+    <div class="container">
+      <div class="header-top">
+        <!-- Brand & Trip Info -->
+        <div class="brand-group">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+          </div>
+          <div>
+            <div class="trip-title-row">
+              <span class="brand-name">TripSync</span>
+              <span style="color: var(--border-mid);">/</span>
+              <span class="trip-name" id="header-trip-name">Rajasthan Trip</span>
+              <span id="trip-status-pill" class="badge badge-active">
+                <span class="dot" style="background: var(--emerald-600);"></span> Active · Day 1–6
+              </span>
             </div>
-
-            {/* ================================================================ */}
-            {/* INTERACTIVE ROUTE PREVIEW MAP & TRANSIT / HALT TIMINGS PANEL     */}
-            {/* ================================================================ */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <MapIcon className="w-4 h-4 text-indigo-600" />
-                    <h2 className="text-base font-bold text-slate-900">
-                      Interactive Route Preview Map & Halt Schedule
-                    </h2>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Click any map pin or transit leg to inspect travel time to reach there and exact halt timings
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {/* Transit vs Halt Ratio Pill */}
-                  <div className="hidden md:flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-700">
-                    <span className="text-amber-700">Transit {routeMetrics.transitSharePct}%</span>
-                    <div className="w-16 h-2 bg-violet-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-amber-500"
-                        style={{ width: `${routeMetrics.transitSharePct}%` }}
-                      />
-                    </div>
-                    <span className="text-violet-700">Halt {routeMetrics.haltSharePct}%</span>
-                  </div>
-
-                  <button
-                    onClick={() => setShowRouteMap(!showRouteMap)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                  >
-                    <MapIcon className="w-3.5 h-3.5" />
-                    <span>{showRouteMap ? 'Hide Map' : 'Show Map'}</span>
-                  </button>
-
-                  <button
-                    onClick={openAddStopModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 shadow-xs transition-colors"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add Stop</span>
-                  </button>
-                </div>
-              </div>
-
-              {showRouteMap && (
-                <div className="grid grid-cols-1 lg:grid-cols-12">
-                  {/* Left 7 Cols: Stylized Geographic & Schematic SVG Route Map */}
-                  <div className="lg:col-span-7 relative bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-4 sm:p-5 min-h-[340px] flex flex-col justify-between overflow-hidden">
-                    {/* Subtle Topographic / Coordinate Grid Overlay */}
-                    <div className="relative z-10 flex items-center justify-between text-[11px] text-slate-300">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 border border-white/10 font-semibold text-white">
-                          <CompassRose className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Live Corridor Preview</span>
-                        </span>
-                        {Object.entries(TRANSPORT_MODES).map(([key, mode]) => (
-                          <span
-                            key={key}
-                            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/5 text-slate-300"
-                          >
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: mode.stroke }}
-                            />
-                            {mode.label}
-                          </span>
-                        ))}
-                      </div>
-                      <span className="font-mono text-indigo-300">
-                        {routeMetrics.totalDistance} km • {routeMetrics.totalTravelFormatted}
-                      </span>
-                    </div>
-
-                    {/* Interactive SVG Route Canvas */}
-                    <div className="relative w-full h-[250px] sm:h-[270px] my-2 select-none">
-                      <svg
-                        viewBox="0 0 100 100"
-                        preserveAspectRatio="none"
-                        className="w-full h-full overflow-visible"
-                      >
-                        <defs>
-                          <pattern
-                            id="routeGrid"
-                            width="10"
-                            height="10"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <path
-                              d="M 10 0 L 0 0 0 10"
-                              fill="none"
-                              stroke="rgba(148, 163, 184, 0.12)"
-                              strokeWidth="0.3"
-                            />
-                          </pattern>
-                          <radialGradient id="terrainGlow" cx="55%" cy="52%" r="50%">
-                            <stop offset="0%" stopColor="rgba(99, 102, 241, 0.22)" />
-                            <stop offset="100%" stopColor="rgba(15, 23, 42, 0)" />
-                          </radialGradient>
-                        </defs>
-
-                        {/* Grid & Stylized Landmass Contour */}
-                        <rect x="0" y="0" width="100" height="100" fill="url(#routeGrid)" />
-                        <ellipse cx="55" cy="52" rx="42" ry="30" fill="url(#terrainGlow)" />
-                        <path
-                          d="M 14,74 Q 28,62 39,55 T 66,42 T 86,24 L 91,34 Q 75,54 58,64 T 24,82 Z"
-                          fill="rgba(30, 41, 59, 0.75)"
-                          stroke="rgba(99, 102, 241, 0.28)"
-                          strokeWidth="0.5"
-                        />
-
-                        {/* Route Legs (Curved Bezier Paths between consecutive stops) */}
-                        {trip.stops.map((stop, idx) => {
-                          if (idx === 0) return null;
-                          const prev = trip.stops[idx - 1];
-                          const p1 = prev.mapCoords || getDefaultMapCoords(idx - 1);
-                          const p2 = stop.mapCoords || getDefaultMapCoords(idx);
-                          const midX = (p1.x + p2.x) / 2;
-                          const midY = (p1.y + p2.y) / 2 - 7;
-                          const modeInfo =
-                            TRANSPORT_MODES[stop.transportFromPrev] || TRANSPORT_MODES.train;
-                          const isLegActive =
-                            activeLegStop?.id === stop.id || activeStop?.id === stop.id;
-                          const pathD = `M ${p1.x} ${p1.y} Q ${midX} ${midY} ${p2.x} ${p2.y}`;
-
-                          return (
-                            <g
-                              key={`leg-${stop.id}`}
-                              onClick={() => {
-                                setSelectedLegStopId(stop.id);
-                                setSelectedStopId(stop.id);
-                              }}
-                              className="cursor-pointer group"
-                            >
-                              {/* Outer Glow for Active Leg */}
-                              {isLegActive && (
-                                <path
-                                  d={pathD}
-                                  fill="none"
-                                  stroke={modeInfo.stroke}
-                                  strokeWidth="2.4"
-                                  strokeOpacity="0.35"
-                                  strokeLinecap="round"
-                                />
-                              )}
-                              {/* Main Route Curve */}
-                              <path
-                                d={pathD}
-                                fill="none"
-                                stroke={isLegActive ? '#38bdf8' : modeInfo.stroke}
-                                strokeWidth={isLegActive ? '1.2' : '0.85'}
-                                strokeDasharray={stop.transportFromPrev === 'flight' ? '2 1.5' : 'none'}
-                                strokeLinecap="round"
-                              />
-                              {/* Animated Transit Pulse Marker */}
-                              <circle r={isLegActive ? '1.3' : '0.9'} fill="#f8fafc">
-                                <animateMotion
-                                  dur={isLegActive ? '2.4s' : '4.2s'}
-                                  repeatCount="indefinite"
-                                  path={pathD}
-                                />
-                              </circle>
-                            </g>
-                          );
-                        })}
-                      </svg>
-
-                      {/* HTML Overlay Badges for Leg Travel Times & Interactive Stop Pins */}
-                      {trip.stops.map((stop, idx) => {
-                        const coords = stop.mapCoords || getDefaultMapCoords(idx);
-                        const prev = idx > 0 ? trip.stops[idx - 1] : null;
-                        const prevCoords = prev
-                          ? prev.mapCoords || getDefaultMapCoords(idx - 1)
-                          : null;
-                        const isSelected = activeStop?.id === stop.id;
-                        const isHovered = hoveredStopId === stop.id;
-                        const isLegSelected = activeLegStop?.id === stop.id;
-
-                        return (
-                          <React.Fragment key={`overlay-${stop.id}`}>
-                            {/* Midpoint Travel Time Pill on Leg */}
-                            {prevCoords && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedLegStopId(stop.id);
-                                  setSelectedStopId(stop.id);
-                                }}
-                                style={{
-                                  left: `${(prevCoords.x + coords.x) / 2}%`,
-                                  top: `${(prevCoords.y + coords.y) / 2 - 5}%`
-                                }}
-                                className={`-translate-x-1/2 -translate-y-1/2 absolute z-10 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-md transition-all whitespace-nowrap ${
-                                  isLegSelected
-                                    ? 'bg-sky-400 text-slate-950 border-white scale-110'
-                                    : 'bg-slate-800/95 text-slate-200 border-slate-600 hover:border-sky-400'
-                                }`}
-                                title={`Transit from ${prev.city} to ${stop.city}: ${
-                                  stop.travelDuration || stop.travelTime
-                                } (${stop.distanceKm} km)`}
-                              >
-                                ⏱ {stop.travelDuration || stop.travelTime}
-                              </button>
-                            )}
-
-                            {/* Interactive Destination Pin */}
-                            <div
-                              style={{ left: `${coords.x}%`, top: `${coords.y}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
-                              onMouseEnter={() => setHoveredStopId(stop.id)}
-                              onMouseLeave={() => setHoveredStopId(null)}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleSelectStopAndLeg(stop, idx)}
-                                className={`group relative flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold shadow-lg border-2 transition-all ${
-                                  isSelected
-                                    ? 'bg-indigo-600 text-white border-white scale-110 ring-4 ring-indigo-500/40'
-                                    : 'bg-white text-slate-900 border-slate-800 hover:scale-105'
-                                }`}
-                              >
-                                <span
-                                  className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${
-                                    isSelected
-                                      ? 'bg-white text-indigo-700'
-                                      : 'bg-indigo-600 text-white'
-                                  }`}
-                                >
-                                  {idx + 1}
-                                </span>
-                                <span>{stop.city}</span>
-                              </button>
-
-                              {/* Hover / Active Micro-Tooltip with Halt Timings */}
-                              {(isHovered || isSelected) && (
-                                <div className="mt-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950/95 text-white border border-white/15 shadow-xl text-[10px] whitespace-nowrap pointer-events-none">
-                                  <div className="font-bold text-indigo-300">
-                                    Halt: {stop.haltDuration || `${stop.nights} Nights`}
-                                  </div>
-                                  <div className="text-slate-300">
-                                    In: {stop.arrivalTime || 'TBD'}
-                                  </div>
-                                  <div className="text-slate-300">
-                                    Out: {stop.departureTime || 'TBD'}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
-
-                    {/* Map Footer Quick Selector Strip */}
-                    <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px] text-slate-300 overflow-x-auto">
-                      <span className="text-slate-400 shrink-0">Jump to Stop:</span>
-                      <div className="flex items-center gap-1.5">
-                        {trip.stops.map((s, idx) => (
-                          <button
-                            key={s.id}
-                            onClick={() => handleSelectStopAndLeg(s, idx)}
-                            className={`px-2.5 py-1 rounded-lg font-semibold transition-colors whitespace-nowrap ${
-                              activeStop?.id === s.id
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                            }`}
-                          >
-                            {idx + 1}. {s.city}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right 5 Cols: Selected Leg Transit Time & Selected Stop Halt Breakdown */}
-                  <div className="lg:col-span-5 p-5 bg-slate-50/70 border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col justify-between space-y-4">
-                    {/* Selected Leg Travel Telemetry */}
-                    {activeLegStop ? (
-                      (() => {
-                        const legIdx = trip.stops.findIndex((s) => s.id === activeLegStop.id);
-                        const originStop = legIdx > 0 ? trip.stops[legIdx - 1] : null;
-                        const modeInfo =
-                          TRANSPORT_MODES[activeLegStop.transportFromPrev] || TRANSPORT_MODES.train;
-                        const ModeIcon = modeInfo.icon;
-
-                        return (
-                          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 flex items-center gap-1.5">
-                                <Play className="w-3 h-3 fill-sky-600" />
-                                <span>Transit Leg Telemetry</span>
-                              </span>
-                              <button
-                                onClick={() => openEditStopModal(activeLegStop)}
-                                className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                              >
-                                Edit Leg
-                              </button>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 text-sm font-bold text-slate-900">
-                              <span className="truncate">{originStop?.city || 'Origin'}</span>
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-xs shrink-0">
-                                <ModeIcon className="w-3.5 h-3.5" />
-                                <span>{modeInfo.label}</span>
-                              </div>
-                              <span className="truncate">{activeLegStop.city}</span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2.5 mt-3 pt-3 border-t border-slate-100 text-xs">
-                              <div className="bg-slate-50 p-2.5 rounded-lg">
-                                <p className="text-[11px] text-slate-500">Time to Reach</p>
-                                <p className="font-bold text-slate-900 text-sm">
-                                  {activeLegStop.travelDuration || activeLegStop.travelTime}
-                                </p>
-                              </div>
-                              <div className="bg-slate-50 p-2.5 rounded-lg">
-                                <p className="text-[11px] text-slate-500">Leg Distance</p>
-                                <p className="font-bold text-slate-900 text-sm">
-                                  {activeLegStop.distanceKm} km
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()
-                    ) : (
-                      <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs text-slate-500">
-                        Add a second destination stop to view transit leg durations and distances.
-                      </div>
-                    )}
-
-                    {/* Selected Stop Halt Timings Card */}
-                    {activeStop && (
-                      <div className="bg-white p-4 rounded-xl border border-indigo-200 shadow-2xs">
-                        <div className="flex items-center justify-between mb-2.5">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5">
-                            <PauseCircle className="w-3.5 h-3.5" />
-                            <span>Halt Window • {activeStop.city}</span>
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold">
-                            {activeStop.haltDuration || `${activeStop.nights} Nights`}
-                          </span>
-                        </div>
-
-                        <div className="space-y-2 text-xs">
-                          <div className="flex items-center justify-between p-2 rounded-lg bg-emerald-50/70 border border-emerald-200/70">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-900">
-                              <LogIn className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Arrival Time</span>
-                            </span>
-                            <span className="font-bold text-emerald-950">
-                              {activeStop.arrivalTime || 'Not set'}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between p-2 rounded-lg bg-violet-50/70 border border-violet-200/70">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-violet-900">
-                              <Clock className="w-3.5 h-3.5 text-violet-600" />
-                              <span>Halt / Layover Duration</span>
-                            </span>
-                            <span className="font-bold text-violet-950">
-                              {activeStop.haltDuration || `${activeStop.nights} Nights`} ({activeStop.nights}n)
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between p-2 rounded-lg bg-amber-50/70 border border-amber-200/70">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-900">
-                              <LogOut className="w-3.5 h-3.5 text-amber-600" />
-                              <span>Departure Time</span>
-                            </span>
-                            <span className="font-bold text-amber-950">
-                              {activeStop.departureTime || 'Not set'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={() => openEditStopModal(activeStop)}
-                          className="mt-3 w-full py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Adjust Arrival, Halt & Departure Timings</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+            <div class="trip-subtitle" id="header-route-summary">
+              Delhi → Jaipur → Ajmer → Pushkar → Udaipur · 4 Travellers
             </div>
-
-            {/* Interactive Visual Node-Based Route Canvas */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <span>Sequential Stop-by-Stop Timeline</span>
-                    <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                      Travel legs & halt windows
-                    </span>
-                  </h2>
-                </div>
-                <button
-                  onClick={openAddStopModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 shadow-xs transition-colors self-start sm:self-auto"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Destination Stop</span>
-                </button>
-              </div>
-
-              {/* Horizontal Scrollable Node Pipeline with SVG Connectors */}
-              {trip.stops.length === 0 ? (
-                <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-xl">
-                  <MapPin className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-medium text-slate-600">No stops in this route yet.</p>
-                  <button
-                    onClick={openAddStopModal}
-                    className="mt-3 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-lg"
-                  >
-                    + Add First Stop
-                  </button>
-                </div>
-              ) : (
-                <div className="overflow-x-auto pb-3">
-                  <div className="flex items-stretch gap-2 min-w-max">
-                    {trip.stops.map((stop, idx) => {
-                      const isSelected = activeStop?.id === stop.id;
-                      const modeInfo =
-                        TRANSPORT_MODES[stop.transportFromPrev] || TRANSPORT_MODES.train;
-                      const ModeIcon = modeInfo.icon;
-
-                      return (
-                        <React.Fragment key={stop.id}>
-                          {/* Connector Leg (for stops after the first) */}
-                          {idx > 0 && (
-                            <div
-                              onClick={() => handleSelectStopAndLeg(stop, idx)}
-                              className="flex flex-col items-center justify-center px-1.5 min-w-[145px] cursor-pointer group"
-                              title="Click to inspect transit leg"
-                            >
-                              <div
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${modeInfo.color} mb-1.5 group-hover:scale-105 transition-transform`}
-                              >
-                                <ModeIcon className="w-3 h-3" />
-                                <span>{modeInfo.label}</span>
-                              </div>
-                              {/* SVG Animated Path Connector */}
-                              <svg className="w-full h-4 overflow-visible" viewBox="0 0 100 16">
-                                <line
-                                  x1="0"
-                                  y1="8"
-                                  x2="92"
-                                  y2="8"
-                                  stroke="#94a3b8"
-                                  strokeWidth="2"
-                                  strokeDasharray="4 4"
-                                />
-                                <polygon points="92,4 100,8 92,12" fill="#6366f1" />
-                              </svg>
-                              <span className="text-[11px] font-bold text-slate-700 mt-1">
-                                ⏱ {stop.travelDuration || stop.travelTime} · {stop.distanceKm} km
-                              </span>
-                            </div>
-                          )}
-
-                          {/* Destination Node Card */}
-                          <div
-                            onClick={() => handleSelectStopAndLeg(stop, idx)}
-                            className={`w-64 rounded-2xl p-4 border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                              isSelected
-                                ? 'border-indigo-600 bg-indigo-50/40 shadow-md'
-                                : 'border-slate-200 bg-white hover:border-indigo-300 hover:shadow-xs'
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-2">
-                                <span
-                                  className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                                    isSelected
-                                      ? 'bg-indigo-600 text-white'
-                                      : 'bg-slate-800 text-white'
-                                  }`}
-                                >
-                                  {idx + 1}
-                                </span>
-
-                                {/* Reorder & Edit Controls */}
-                                <div
-                                  className="flex items-center gap-0.5"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <button
-                                    onClick={() => handleMoveStop(idx, -1)}
-                                    disabled={idx === 0}
-                                    className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                                    title="Move Earlier"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5 -rotate-90" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleMoveStop(idx, 1)}
-                                    disabled={idx === trip.stops.length - 1}
-                                    className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30"
-                                    title="Move Later"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5 -rotate-90" />
-                                  </button>
-                                  <button
-                                    onClick={() => openEditStopModal(stop)}
-                                    className="p-1 text-slate-400 hover:text-indigo-600"
-                                    title="Edit Stop & Timings"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => handleDeleteStop(stop.id)}
-                                    className="p-1 text-slate-400 hover:text-rose-600"
-                                    title="Delete Stop"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-
-                              <h3 className="text-base font-bold text-slate-900 truncate">
-                                {stop.city}
-                              </h3>
-                              <p className="text-xs text-slate-500 truncate">
-                                {stop.region || 'Destination'} •{' '}
-                                <strong className="text-slate-700">{stop.nights} nights</strong>
-                              </p>
-
-                              {/* Halt Timings Pill Strip */}
-                              <div className="mt-2.5 p-2 rounded-xl bg-slate-100/90 border border-slate-200/80 space-y-1 text-[11px]">
-                                <div className="flex items-center justify-between text-slate-700">
-                                  <span className="text-slate-500">Arrives:</span>
-                                  <span className="font-semibold">{stop.arrivalTime || 'TBD'}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-indigo-700 font-bold">
-                                  <span>Halt:</span>
-                                  <span>{stop.haltDuration || `${stop.nights} Nights`}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-slate-700">
-                                  <span className="text-slate-500">Departs:</span>
-                                  <span className="font-semibold">{stop.departureTime || 'TBD'}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                              <span className="text-slate-500 truncate max-w-[130px]">
-                                {stop.activities.length} pinned spots
-                              </span>
-                              <span className="font-semibold text-slate-800">
-                                {formatMoney(stop.estimatedCost)}
-                              </span>
-                            </div>
-                          </div>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Split View: Selected Stop Detailed Itinerary & Collaborative Feed */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left 2 Columns: Active Stop Details & Upvotable Activities */}
-              <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-2xs p-6">
-                {activeStop ? (
-                  <div>
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-700 text-xs font-bold">
-                            Stop #{activeStopIndex + 1}
-                          </span>
-                          <h2 className="text-xl font-bold text-slate-900">{activeStop.city}</h2>
-                          <span className="text-sm text-slate-500">({activeStop.nights} Nights)</span>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-1.5">
-                          <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                          <span>
-                            Stay:{' '}
-                            <strong className="text-slate-700">
-                              {activeStop.accommodation || 'TBD'}
-                            </strong>
-                          </span>
-                          <span>•</span>
-                          <span>Est. Budget: {formatMoney(activeStop.estimatedCost)}</span>
-                        </p>
-
-                        {/* Explicit Arrival / Halt / Departure Badges */}
-                        <div className="flex flex-wrap items-center gap-2 mt-2.5 text-[11px]">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                            <LogIn className="w-3 h-3" />
-                            Arrives: {activeStop.arrivalTime || 'TBD'}
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-50 text-violet-800 border border-violet-200 font-bold">
-                            <PauseCircle className="w-3 h-3" />
-                            Halt: {activeStop.haltDuration || `${activeStop.nights} Nights`}
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                            <LogOut className="w-3 h-3" />
-                            Departs: {activeStop.departureTime || 'TBD'}
-                          </span>
-                          {activeStopIndex > 0 && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200 font-semibold">
-                              <Timer className="w-3 h-3" />
-                              Travel in: {activeStop.travelDuration || activeStop.travelTime} ({activeStop.distanceKm} km)
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => openEditStopModal(activeStop)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg self-start shrink-0"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit Stop & Timings</span>
-                      </button>
-                    </div>
-// ... existing code ...
-      {/* ====================================================================== */}
-      {/* MODAL: ADD / EDIT ROUTE STOP (WITH TRANSIT & HALT TIMINGS)             */}
-      {/* ====================================================================== */}
-      {showStopModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingStop ? `Edit Stop & Timings: ${editingStop.city}` : 'Add Destination Stop'}
-              </h3>
-              <button
-                onClick={() => setShowStopModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveStop} className="mt-4 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">City / Stop Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g., Kyoto"
-                    value={stopForm.city}
-                    onChange={(e) => setStopForm({ ...stopForm, city: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Region / Country</label>
-                  <input
-                    type="text"
-                    placeholder="e.g., Kansai"
-                    value={stopForm.region}
-                    onChange={(e) => setStopForm({ ...stopForm, region: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              {/* Transit to Reach This Stop */}
-              <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-3">
-                <p className="font-bold text-sky-900 flex items-center gap-1.5">
-                  <Timer className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Transit Leg to Reach Stop</span>
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Transit Mode</label>
-                    <select
-                      value={stopForm.transportFromPrev}
-                      onChange={(e) =>
-                        setStopForm({ ...stopForm, transportFromPrev: e.target.value })
-                      }
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    >
-                      {Object.entries(TRANSPORT_MODES).map(([key, val]) => (
-                        <option key={key} value={key}>
-                          {val.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Time to Reach
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g., 2h 15m"
-                      value={stopForm.travelDuration}
-                      onChange={(e) =>
-                        setStopForm({
-                          ...stopForm,
-                          travelDuration: e.target.value,
-                          travelTime: e.target.value
-                        })
-                      }
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Distance (km)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={stopForm.distanceKm}
-                      onChange={(e) => setStopForm({ ...stopForm, distanceKm: e.target.value })}
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Halt & Layover Timings */}
-              <div className="p-3 rounded-xl bg-violet-50/70 border border-violet-200/80 space-y-3">
-                <p className="font-bold text-violet-900 flex items-center gap-1.5">
-                  <PauseCircle className="w-3.5 h-3.5 text-violet-600" />
-                  <span>Stop Halt & Layover Timings</span>
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Arrival Time</label>
-                    <input
-                      type="text"
-                      placeholder="Day 1 • 10:30 AM"
-                      value={stopForm.arrivalTime}
-                      onChange={(e) => setStopForm({ ...stopForm, arrivalTime: e.target.value })}
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Halt Duration</label>
-                    <input
-                      type="text"
-                      placeholder="48h 00m or 4h 30m"
-                      value={stopForm.haltDuration}
-                      onChange={(e) => setStopForm({ ...stopForm, haltDuration: e.target.value })}
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Departure Time</label>
-                    <input
-                      type="text"
-                      placeholder="Day 3 • 10:30 AM"
-                      value={stopForm.departureTime}
-                      onChange={(e) =>
-                        setStopForm({ ...stopForm, departureTime: e.target.value })
-                      }
-                      className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nights</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={stopForm.nights}
-                    onChange={(e) => setStopForm({ ...stopForm, nights: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Est. Cost ({currencyInfo.symbol})
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={stopForm.estimatedCost}
-                    onChange={(e) => setStopForm({ ...stopForm, estimatedCost: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Hotel / Stay
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Hotel name..."
-                    value={stopForm.accommodation}
-                    onChange={(e) => setStopForm({ ...stopForm, accommodation: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Logistics Notes</label>
-                <textarea
-                  rows="2"
-                  placeholder="Luggage forwarding, station transfers, check-in notes..."
-                  value={stopForm.notes}
-                  onChange={(e) => setStopForm({ ...stopForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowStopModal(false)}
-                  className="px-4 py-2 font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700"
-                >
-                  {editingStop ? 'Save Changes' : 'Add Stop to Route'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
-      )}
-// ... existing code ...
+
+        <!-- Controls -->
+        <div class="header-actions">
+          <div class="viewer-box">
+            <span style="color: var(--text-muted); font-weight: 600;">Viewing as:</span>
+            <select id="viewer-select" onchange="handleViewerChange(this.value)"></select>
+          </div>
+
+          <button class="btn btn-outline btn-sm" onclick="openInviteDrawer()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            <span>Invite Link</span>
+          </button>
+
+          <button id="close-trip-btn" class="btn btn-royal btn-sm" onclick="toggleCloseTrip()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <span>Close Trip (Day 6)</span>
+          </button>
+
+          <button class="btn btn-outline btn-sm" onclick="resetDemoData()" title="Restore default Rajasthan Trip scenario">
+            <span>Reset Demo Data</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="nav-tabs" role="tablist">
+        <button id="tab-btn-route" class="tab-btn active" onclick="switchTab('route')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          <span>Route, Map & Local Guide</span>
+        </button>
+        <button id="tab-btn-expenses" class="tab-btn" onclick="switchTab('expenses')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          <span>Expenses & Fair Splits</span>
+          <span id="badge-expense-count" class="tab-count">3</span>
+        </button>
+        <button id="tab-btn-members" class="tab-btn" onclick="switchTab('members')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span>Members & Activity Log</span>
+          <span id="badge-member-count" class="tab-count">4</span>
+        </button>
+        <button id="tab-btn-settlement" class="tab-btn" onclick="switchTab('settlement')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span>Settlement & Analytics</span>
+          <span class="badge badge-amber" style="padding: 1px 7px; font-size: 0.68rem;">Smart Split</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN CONTENT WORKSPACE                                                -->
+  <!-- ===================================================================== -->
+  <main class="main-content">
+    <div class="container">
+
+      <!-- Banner shown when Admin closes the trip on Day 6 -->
+      <div id="closed-trip-banner" class="closed-banner hidden">
+        <div>
+          <div style="font-weight: 800; font-size: 1.05rem;">Trip Closed on Day 6 — Final Audit & Settlement Locked</div>
+          <div style="font-size: 0.8rem; opacity: 0.9; margin-top: 3px;">
+            All expenses are finalized with join-date fairness. Review category/day charts and execute the minimised transfers below.
+          </div>
+        </div>
+        <button class="btn" style="background: #fff; color: var(--royal-900);" onclick="switchTab('settlement')">
+          View Minimised Settlement →
+        </button>
+      </div>
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: ROUTE TIMELINE, SVG MAP & DESTINATION GUIDE                  -->
+      <!-- =================================================================== -->
+      <section id="panel-route" class="tab-panel">
+        <!-- KPI Summary Row -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Route Stops</span><span class="badge badge-terracotta">Day 1–6</span></div>
+            <div class="kpi-value" id="kpi-stops">5 Cities</div>
+            <div class="kpi-sub">Delhi to Udaipur circuit</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Total Transit</span><span class="badge badge-royal">Multi-Modal</span></div>
+            <div class="kpi-value" id="kpi-distance">715 km</div>
+            <div class="kpi-sub" id="kpi-duration">~12h 15m across 4 legs</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Total Group Spend</span><span class="badge badge-active">Synced</span></div>
+            <div class="kpi-value" id="kpi-spend">₹12,600</div>
+            <div class="kpi-sub">Join-date protected ledger</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Latest Route Update</span><span class="badge badge-amber">Day 3</span></div>
+            <div class="kpi-value" id="kpi-update" style="font-size: 1.05rem; margin-top: 10px;">Ajmer added (Day 3)</div>
+            <div class="kpi-sub">Updated live for all travellers</div>
+          </div>
+        </div>
+
+        <div class="grid-route">
+          <!-- Left: Multi-Stop Route Builder -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Multi-Stop Itinerary & Travel Modes</h2>
+                <p class="card-subtitle">Insert stops anywhere & switch inter-city transport modes</p>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="openAddStopModal()">+ Add Stop</button>
+            </div>
+            <div class="card-body" id="route-timeline-container">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Right: Interactive Rajasthan SVG Map + Local Destination Guide -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Interactive Rajasthan & Delhi Route Map</h2>
+                  <p class="card-subtitle">Click any city pin to inspect travel duration, sights & local cuisine</p>
+                </div>
+                <span class="badge badge-terracotta">Live Collaborative Map</span>
+              </div>
+              <div class="map-wrapper">
+                <svg id="route-map-svg" class="map-svg" viewBox="0 0 700 365" role="img" aria-label="Rajasthan Trip Route Map">
+                  <defs>
+                    <pattern id="gridPattern" width="35" height="35" patternUnits="userSpaceOnUse">
+                      <path d="M 35 0 L 0 0 0 35" fill="none" stroke="#e2e8f0" stroke-width="0.7" />
+                    </pattern>
+                    <linearGradient id="routeStrokeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#3d4ec0" />
+                      <stop offset="50%" stop-color="#dc643c" />
+                      <stop offset="100%" stop-color="#059669" />
+                    </linearGradient>
+                  </defs>
+
+                  <rect width="700" height="365" fill="url(#gridPattern)" />
+
+                  <!-- Stylized Rajasthan & NCR Regional Contour -->
+                  <path d="M 480,42 L 565,52 L 580,96 L 540,132 L 515,175 L 485,220 L 440,265 L 390,320 L 325,342 L 260,325 L 205,275 L 140,235 L 110,175 L 160,115 L 245,92 L 345,82 L 425,62 Z"
+                        fill="#fef3c7" fill-opacity="0.45" stroke="#f59e0b" stroke-opacity="0.38" stroke-width="2" />
+
+                  <text x="155" y="185" fill="#d97706" fill-opacity="0.22" font-weight="800" font-size="21" letter-spacing="4">THAR DESERT</text>
+                  <text x="355" y="295" fill="#64748b" fill-opacity="0.24" font-weight="700" font-size="13" letter-spacing="3">ARAVALLI HILLS</text>
+                  <text x="545" y="38" fill="#475569" fill-opacity="0.55" font-weight="700" font-size="11">DELHI NCR</text>
+
+                  <g id="svg-edges-layer"></g>
+                  <g id="svg-nodes-layer"></g>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Local Destination Guide Card -->
+            <div class="card" id="destination-guide-container">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: EXPENSES & JOIN-DATE AWARE FAIR SPLITS                       -->
+      <!-- =================================================================== -->
+      <section id="panel-expenses" class="tab-panel hidden">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Shared Expense Ledger</h2>
+              <p class="card-subtitle">Expenses automatically respect each member's join day (Neha joined Day 4 → excluded from Day 1 & Day 2 costs)</p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <select id="expense-day-filter" class="form-control" style="width: auto; padding: 7px 12px; font-size: 0.78rem; font-weight: 600;" onchange="renderExpenses()">
+                <option value="all">All Days (Day 1–6)</option>
+                <option value="1">Day 1</option>
+                <option value="2">Day 2</option>
+                <option value="3">Day 3</option>
+                <option value="4">Day 4</option>
+                <option value="5">Day 5</option>
+                <option value="6">Day 6</option>
+              </select>
+              <button class="btn btn-primary btn-sm" onclick="openAddExpenseModal()">+ Add Expense</button>
+            </div>
+          </div>
+          <div class="card-body" style="background: var(--royal-50); border-bottom: 1px solid var(--royal-200); padding: 12px 20px; font-size: 0.8rem; color: var(--royal-900);">
+            <strong>Join-Date Fairness Guarantee:</strong> When a friend joins mid-trip via the invite link, earlier fixed costs and meals are never retroactively charged to them.
+          </div>
+        </div>
+
+        <div id="expenses-list">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: MEMBERS, INVITE LINK & CHRONOLOGICAL ACTIVITY LOG            -->
+      <!-- =================================================================== -->
+      <section id="panel-members" class="tab-panel hidden">
+        <div class="grid-members">
+          <!-- Left: Members + Chronological Trip Activity Log -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Trip Travellers & Join Days</h2>
+                  <p class="card-subtitle">Join day determines expense split eligibility across Day 1–6</p>
+                </div>
+                <span class="badge badge-neutral" id="members-count-pill">4 Travellers</span>
+              </div>
+              <div id="members-list">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Chronological Activity Log -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Collaborative Trip Timeline & Activity Log</h2>
+                  <p class="card-subtitle">Complete audit trail of route edits, member joins & expenses</p>
+                </div>
+                <span class="badge badge-royal">Live Audit Log</span>
+              </div>
+              <div class="card-body" id="activity-log-list">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Invite Link Drawer Card & Mid-Trip Join Simulator -->
+          <div style="display: flex; flex-direction: column; gap: 20px;">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Shareable Group Invite Link</h2>
+                  <p class="card-subtitle">Share with friends so they can join on their arrival day</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                  <input id="invite-url-field" type="text" readonly class="form-control" style="font-family: var(--font-mono); font-size: 0.76rem; background: var(--bg-subtle);" value="https://tripsync.app/join/RAJASTHAN-DAY1-6" />
+                  <button class="btn btn-dark btn-sm" onclick="copyInviteLink()">Copy</button>
+                </div>
+                <p style="font-size: 0.76rem; color: var(--text-muted);">
+                  Aman created this trip on Day 1 and invited Riya & Karan. Neha used this link on Day 4, recording <strong>Join Date: Day 4</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Simulate Member Joining on Day X</h2>
+                  <p class="card-subtitle">Add a friend mid-trip and watch balances recalculate live</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <form onsubmit="handleJoinMember(event)">
+                  <div class="form-group">
+                    <label class="form-label" for="sim-member-name">Friend's Name</label>
+                    <input id="sim-member-name" type="text" class="form-control" required placeholder="e.g. Kabir or Meera" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="sim-member-day">Join Day (Day 1 – Day 6)</label>
+                    <select id="sim-member-day" class="form-control">
+                      <option value="1">Day 1 (Delhi — From Start)</option>
+                      <option value="2">Day 2 (Jaipur)</option>
+                      <option value="3">Day 3 (Ajmer / Pushkar)</option>
+                      <option value="4" selected>Day 4 (Pushkar / Udaipur)</option>
+                      <option value="5">Day 5 (Udaipur)</option>
+                      <option value="6">Day 6 (Final Day)</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="btn btn-royal" style="width: 100%;">
+                    Simulate Join via Invite Link
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 4: SETTLEMENT DASHBOARD & ANALYTICS CHARTS                      -->
+      <!-- =================================================================== -->
+      <section id="panel-settlement" class="tab-panel hidden">
+        <!-- Summary KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Total Trip Spend</span></div>
+            <div class="kpi-value" id="settle-kpi-total">₹12,600</div>
+            <div class="kpi-sub" id="settle-kpi-exp-count">Across 3 shared expenses</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Per-Person Average</span></div>
+            <div class="kpi-value" style="color: var(--royal-600);" id="settle-kpi-avg">₹3,150</div>
+            <div class="kpi-sub">Weighted by active trip days</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Active Travellers</span></div>
+            <div class="kpi-value" id="settle-kpi-members">4 Members</div>
+            <div class="kpi-sub">3 from Day 1 · 1 joined Day 4</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Trip Status</span></div>
+            <div class="kpi-value" id="settle-kpi-status" style="font-size: 1.25rem; margin-top: 8px; color: var(--emerald-600);">Active (Day 1–6)</div>
+            <div class="kpi-sub"><a href="#" onclick="event.preventDefault(); toggleCloseTrip();" id="settle-status-link" style="color: var(--royal-600); font-weight: 700; text-decoration: none;">Close Trip as Admin →</a></div>
+          </div>
+        </div>
+
+        <!-- Minimised Transfers + Per-Person Ledger -->
+        <div class="grid-2" style="margin-bottom: 20px;">
+          <!-- Minimised Debt Settlement Engine -->
+          <div class="card">
+            <div class="card-header" style="background: linear-gradient(90deg, var(--terracotta-50), var(--royal-50));">
+              <div>
+                <h2 class="card-title">Minimised Debt Settlement</h2>
+                <p class="card-subtitle">Greedy cash-flow minimisation reduces transfers to the fewest payments</p>
+              </div>
+              <span class="badge badge-royal" id="transfer-count-badge">3 Transfers</span>
+            </div>
+            <div class="card-body" id="minimised-transfers-container">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Per-Person Fair Share Breakdown -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Member Ledger Breakdown</h2>
+                <p class="card-subtitle">Upfront Paid vs. Join-Date Fair Share & Net Balance</p>
+              </div>
+            </div>
+            <div id="member-ledger-container">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Pure SVG/CSS Charts Row -->
+        <div class="grid-2">
+          <!-- Category-wise Spend Breakdown -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Category-Wise Spend Breakdown</h2>
+                <p class="card-subtitle">Accommodation, Food, Transport & Activities share</p>
+              </div>
+            </div>
+            <div class="card-body" id="category-chart-container">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Day-wise Spend Bar Chart -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Day-Wise Spend Progression (Day 1 – Day 6)</h2>
+                <p class="card-subtitle">Daily expenditure distribution across the itinerary</p>
+              </div>
+            </div>
+            <div class="card-body" id="day-chart-container">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ADD / INSERT ROUTE STOP                                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-add-stop" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="card-header">
+        <h3 class="card-title">Add / Insert Route Stop</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeAddStopModal()">✕</button>
+      </div>
+      <form class="card-body" onsubmit="handleAddStop(event)">
+        <div class="form-group">
+          <label class="form-label" for="input-stop-city">Destination City</label>
+          <input id="input-stop-city" type="text" class="form-control" required list="city-suggestions" placeholder="e.g. Jodhpur, Bikaner, Mount Abu" />
+          <datalist id="city-suggestions">
+            <option value="Jodhpur"></option>
+            <option value="Jaisalmer"></option>
+            <option value="Mount Abu"></option>
+            <option value="Bikaner"></option>
+            <option value="Chittorgarh"></option>
+          </datalist>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="input-stop-pos">Insert Position</label>
+            <select id="input-stop-pos" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-stop-day">Day Label</label>
+            <select id="input-stop-day" class="form-control">
+              <option value="Day 1">Day 1</option>
+              <option value="Day 2">Day 2</option>
+              <option value="Day 3" selected>Day 3</option>
+              <option value="Day 4">Day 4</option>
+              <option value="Day 5">Day 5</option>
+              <option value="Day 6">Day 6</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="input-stop-mode">Travel Mode into Stop</label>
+          <select id="input-stop-mode" class="form-control">
+            <option value="Train">Train</option>
+            <option value="Cab" selected>Cab</option>
+            <option value="Bus">Bus</option>
+            <option value="Flight">Flight</option>
+            <option value="Bike">Bike</option>
+          </select>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+          <button type="button" class="btn btn-outline" onclick="closeAddStopModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Stop to Route</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ADD EXPENSE (AUTO-SPLIT BY JOIN DATE OR CUSTOM CHECKBOXES)   -->
+  <!-- ===================================================================== -->
+  <div id="modal-add-expense" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width: 520px;">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Add Shared Expense</h3>
+          <p class="card-subtitle">Supports automatic join-date filtering or custom participant selection</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeAddExpenseModal()">✕</button>
+      </div>
+      <form class="card-body" onsubmit="handleAddExpense(event)">
+        <div class="form-group">
+          <label class="form-label" for="input-exp-title">Expense Description</label>
+          <input id="input-exp-title" type="text" class="form-control" required placeholder="e.g. City Palace Entry Tickets or Sunset Dinner" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="input-exp-amount">Amount (₹)</label>
+            <input id="input-exp-amount" type="number" min="1" step="1" class="form-control" required placeholder="1600" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-exp-day">Trip Day (Day 1–6)</label>
+            <select id="input-exp-day" class="form-control" onchange="syncExpenseParticipantsUI()">
+              <option value="1">Day 1</option>
+              <option value="2">Day 2</option>
+              <option value="3">Day 3</option>
+              <option value="4" selected>Day 4</option>
+              <option value="5">Day 5</option>
+              <option value="6">Day 6</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="input-exp-payer">Paid By</label>
+            <select id="input-exp-payer" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="input-exp-category">Category</label>
+            <select id="input-exp-category" class="form-control">
+              <option value="Accommodation">Accommodation</option>
+              <option value="Food">Food</option>
+              <option value="Transport">Transport</option>
+              <option value="Activities" selected>Activities</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+            <label class="form-label" style="margin-bottom: 0;">Split Mode & Participants</label>
+            <label style="font-size: 0.74rem; font-weight: 700; color: var(--royal-600); display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+              <input id="input-exp-auto-join" type="checkbox" checked onchange="syncExpenseParticipantsUI()" />
+              Auto-split by Join Date
+            </label>
+          </div>
+          <div id="expense-participants-grid" class="checkbox-grid"></div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;">
+          <button type="button" class="btn btn-outline" onclick="closeAddExpenseModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Record Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: SHAREABLE INVITE LINK DRAWER / MODAL                         -->
+  <!-- ===================================================================== -->
+  <div id="modal-invite-drawer" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">Invite Friends to Rajasthan Trip</h3>
+          <p class="card-subtitle">Share this link or simulate a friend joining on any day</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeInviteDrawer()">✕</button>
+      </div>
+      <div class="card-body">
+        <div class="form-group">
+          <label class="form-label">Shareable Trip Link</label>
+          <div style="display: flex; gap: 8px;">
+            <input id="drawer-invite-url" type="text" readonly class="form-control" style="font-family: var(--font-mono); font-size: 0.76rem; background: var(--bg-subtle);" value="https://tripsync.app/join/RAJASTHAN-DAY1-6" />
+            <button type="button" class="btn btn-dark btn-sm" onclick="copyInviteLink('drawer-invite-url')">Copy Invite Link</button>
+          </div>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid var(--border-light); margin: 16px 0;" />
+
+        <form onsubmit="handleJoinMember(event, 'drawer')">
+          <div style="font-weight: 700; font-size: 0.85rem; margin-bottom: 10px;">Simulate Member Joining on Day X</div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="drawer-member-name">Traveller Name</label>
+              <input id="drawer-member-name" type="text" class="form-control" required placeholder="e.g. Aarav" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="drawer-member-day">Join Date</label>
+              <select id="drawer-member-day" class="form-control">
+                <option value="1">Day 1</option>
+                <option value="2">Day 2</option>
+                <option value="3">Day 3</option>
+                <option value="4" selected>Day 4</option>
+                <option value="5">Day 5</option>
+                <option value="6">Day 6</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-royal" style="width: 100%;">Simulate Member Joining</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT ENGINE (100% SELF-CONTAINED, ZERO EXTERNAL LIBRARIES)      -->
+  <!-- ===================================================================== -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. DESTINATION KNOWLEDGE BASE (Travel Times, Sights & Must-Try Local Food)
+    // -------------------------------------------------------------------------
+    const CITY_DATA = {
+      'Delhi': {
+        tagline: 'Historic Capital & Trip Departure Hub',
+        coords: { x: 545, y: 74 },
+        sights: ['India Gate & Kartavya Path', 'Humayun’s Tomb', 'Qutub Minar'],
+        food: ['Chole Bhature at Paharganj', 'Paranthe Wali Gali', 'Kullhad Masala Chai'],
+        tip: 'Catch the early morning Shatabdi Express from New Delhi Station for a comfortable 4h 30m train journey to Jaipur.'
+      },
+      'Jaipur': {
+        tagline: 'The Pink City of Palaces & Forts',
+        coords: { x: 435, y: 145 },
+        sights: ['Amber Fort & Sheesh Mahal', 'Hawa Mahal', 'Chokhi Dhani Cultural Village'],
+        food: ['Pyaz Kachori at Rawat', 'Dal Baati Churma Thali', 'Mawa Ghewar & Lassi'],
+        tip: 'Jaipur Heritage Hotel (₹9,000) & Chokhi Dhani Dinner (₹2,400) are split only among Day 1–2 members (Aman, Riya & Karan).'
+      },
+      'Ajmer': {
+        tagline: 'Sufi Heritage & Ana Sagar Lake (Inserted Day 3)',
+        coords: { x: 355, y: 185 },
+        sights: ['Ajmer Sharif Dargah', 'Ana Sagar Lake Promenade', 'Adhai Din Ka Jhonpra'],
+        food: ['Kadhi Kachori', 'Sohan Halwa', 'Dargah Bazaar Malpua'],
+        tip: 'Added on Day 3 between Jaipur and Pushkar — just a 30-minute scenic cab drive across Nag Pahar to Pushkar.'
+      },
+      'Pushkar': {
+        tagline: 'Sacred Lake Ghats & Desert Cafes',
+        coords: { x: 295, y: 205 },
+        sights: ['Pushkar Lake & 52 Ghats', 'Brahma Temple', 'Savitri Mata Hill Ropeway'],
+        food: ['Hot Pushkar Malpua', 'Rooftop Falafel & Hummus', 'Rose Gulkand Lassi'],
+        tip: 'Neha joins the group here on Day 4 via the invite link!'
+      },
+      'Udaipur': {
+        tagline: 'The City of Lakes & Royal Courtyards',
+        coords: { x: 255, y: 305 },
+        sights: ['Lake Pichola & City Palace', 'Gangaur Ghat Sunset', 'Saheliyon-ki-Bari'],
+        food: ['Rajasthani Laal Maas & Gatte', 'Kachori by Lake Pichola', 'Mewari Thali'],
+        tip: 'Karan’s ₹1,200 Lake Pichola Scooter Rental on Day 4 is split equally across all 4 active members (₹300 each).'
+      },
+      'Jodhpur': {
+        tagline: 'The Blue City & Mehrangarh Ramparts',
+        coords: { x: 190, y: 175 },
+        sights: ['Mehrangarh Fort', 'Jaswant Thada', 'Toorji Ka Jhalra Stepwell'],
+        food: ['Mirchi Bada', 'Makhaniya Lassi', 'Mawa Kachori'],
+        tip: 'Explore the blue Brahmpuri heritage lanes right beneath the fort walls.'
+      },
+      'Jaisalmer': {
+        tagline: 'Golden Sandstone Fortress & Sam Dunes',
+        coords: { x: 120, y: 150 },
+        sights: ['Sonar Quila Living Fort', 'Patwon Ki Haveli', 'Sam Sand Dunes'],
+        food: ['Ker Sangri', 'Ghotua Ladoo', 'Desert Camp Dinner'],
+        tip: 'Ideal overnight desert extension.'
+      }
+    };
+
+    const MODE_META = {
+      'Train': { badgeClass: 'badge-royal', speed: 65 },
+      'Cab': { badgeClass: 'badge-amber', speed: 55 },
+      'Bus': { badgeClass: 'badge-active', speed: 48 },
+      'Flight': { badgeClass: 'badge-terracotta', speed: 500 },
+      'Bike': { badgeClass: 'badge-neutral', speed: 40 }
+    };
+
+    function estimateLeg(fromCity, toCity, mode) {
+      const key = `${fromCity}->${toCity}`;
+      const known = {
+        'Delhi->Jaipur': { km: 280, duration: '4h 30m' },
+        'Jaipur->Ajmer': { km: 135, duration: '2h 15m' },
+        'Ajmer->Pushkar': { km: 15, duration: '30m' },
+        'Jaipur->Pushkar': { km: 145, duration: '2h 40m' },
+        'Pushkar->Udaipur': { km: 285, duration: '5h 00m' },
+        'Ajmer->Udaipur': { km: 270, duration: '4h 45m' }
+      };
+      if (known[key]) {
+        return mode === 'Flight' ? { km: known[key].km, duration: '55m' } : known[key];
+      }
+      const c1 = CITY_DATA[fromCity]?.coords || { x: 320, y: 190 };
+      const c2 = CITY_DATA[toCity]?.coords || { x: 260, y: 240 };
+      const km = Math.max(25, Math.round(Math.hypot(c2.x - c1.x, c2.y - c1.y) * 1.45));
+      const minsTotal = Math.round((km / (MODE_META[mode]?.speed || 50)) * 60);
+      const h = Math.floor(minsTotal / 60);
+      const m = minsTotal % 60;
+      return { km, duration: h > 0 ? `${h}h ${m}m` : `${m}m` };
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. PRE-LOADED SCENARIO DATA & LOCALSTORAGE PERSISTENCE
+    // -------------------------------------------------------------------------
+    const STORAGE_KEY = 'tripsync_gh_pages_v2';
+
+    function createDefaultScenario() {
+      return {
+        tripName: 'Rajasthan Trip',
+        isClosed: false,
+        viewingAs: 'aman',
+        selectedStopId: 'stop-ajmer',
+        latestRouteNote: 'Ajmer added (Day 3)',
+        members: [
+          { id: 'aman', name: 'Aman', role: 'Admin', joinedDay: 1, color: '#3d4ec0' },
+          { id: 'riya', name: 'Riya', role: 'Member', joinedDay: 1, color: '#dc643c' },
+          { id: 'karan', name: 'Karan', role: 'Member', joinedDay: 1, color: '#059669' },
+          { id: 'neha', name: 'Neha', role: 'Member', joinedDay: 4, color: '#d97706' }
+        ],
+        stops: [
+          { id: 'stop-delhi', city: 'Delhi', dayLabel: 'Day 1', modeFromPrev: null, badge: 'Start' },
+          { id: 'stop-jaipur', city: 'Jaipur', dayLabel: 'Day 1–2', modeFromPrev: 'Train', badge: '2 Nights' },
+          { id: 'stop-ajmer', city: 'Ajmer', dayLabel: 'Day 3', modeFromPrev: 'Cab', badge: 'Added Day 3' },
+          { id: 'stop-pushkar', city: 'Pushkar', dayLabel: 'Day 3–4', modeFromPrev: 'Cab', badge: 'Neha joins Day 4' },
+          { id: 'stop-udaipur', city: 'Udaipur', dayLabel: 'Day 5–6', modeFromPrev: 'Bus', badge: 'Finale' }
+        ],
+        expenses: [
+          {
+            id: 'exp-1',
+            title: 'Jaipur Heritage Hotel Booking',
+            amount: 9000,
+            paidBy: 'aman',
+            day: 1,
+            category: 'Accommodation',
+            participants: ['aman', 'riya', 'karan']
+          },
+          {
+            id: 'exp-2',
+            title: 'Chokhi Dhani Group Dinner in Jaipur',
+            amount: 2400,
+            paidBy: 'riya',
+            day: 2,
+            category: 'Food',
+            participants: ['aman', 'riya', 'karan']
+          },
+          {
+            id: 'exp-3',
+            title: 'Udaipur Lake Pichola Scooter Rental',
+            amount: 1200,
+            paidBy: 'karan',
+            day: 4,
+            category: 'Transport',
+            participants: ['aman', 'riya', 'karan', 'neha']
+          }
+        ],
+        activityLog: [
+          { day: 'Day 1', text: 'Aman created "Rajasthan Trip" (Delhi → Jaipur → Pushkar → Udaipur) and invited Riya & Karan via link.' },
+          { day: 'Day 1', text: 'Aman logged Jaipur Heritage Hotel Booking (₹9,000) split among Aman, Riya & Karan (₹3,000 each).' },
+          { day: 'Day 2', text: 'Riya logged Chokhi Dhani Group Dinner in Jaipur (₹2,400) split among Aman, Riya & Karan (₹800 each).' },
+          { day: 'Day 3', text: 'Group inserted Ajmer stop between Jaipur and Pushkar (Cab transit). Route updated for everyone.' },
+          { day: 'Day 4', text: 'Neha joined via invite link (Join Date: Day 4). Earlier Day 1–3 expenses remain excluded for her.' },
+          { day: 'Day 4', text: 'Karan logged Udaipur Lake Pichola Scooter Rental (₹1,200) split equally among all 4 active members (₹300 each).' }
+        ],
+        settledKeys: []
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'route';
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (err) {
+        // Fallback if localStorage is restricted
+      }
+      return createDefaultScenario();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        // Ignore storage errors in private mode
+      }
+    }
+
+    function resetDemoData() {
+      state = createDefaultScenario();
+      saveState();
+      renderAll();
+      toast('Demo data reset to the Rajasthan Trip scenario.', 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. TOAST NOTIFICATIONS & TAB SWITCHING
+    // -------------------------------------------------------------------------
+    function toast(message, kind = 'default') {
+      const stack = document.getElementById('toast-stack');
+      const el = document.createElement('div');
+      el.className = `toast-msg ${kind}`;
+      el.textContent = message;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`panel-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-btn-${tab}`).classList.add('active');
+
+      if (tab === 'settlement') {
+        renderSettlement();
+      }
+    }
+
+    function handleViewerChange(memberId) {
+      state.viewingAs = memberId;
+      saveState();
+      const m = state.members.find(x => x.id === memberId);
+      toast(`Switched view to ${m.name} (${m.role})`, 'info');
+    }
+
+    function toggleCloseTrip() {
+      const viewer = state.members.find(m => m.id === state.viewingAs);
+      if (viewer && viewer.role !== 'Admin') {
+        toast('Only Admin (Aman) can close or reopen the trip. Switch "Viewing as" to Aman.', 'warning');
+        return;
+      }
+      state.isClosed = !state.isClosed;
+      if (state.isClosed) {
+        state.activityLog.push({
+          day: 'Day 6',
+          text: 'Admin Aman closed the trip on Day 6. Final charts & minimised debt settlement generated.'
+        });
+        saveState();
+        renderAll();
+        switchTab('settlement');
+        toast('Trip closed on Day 6! Final Settlement & Analytics ready.', 'default');
+      } else {
+        state.activityLog.push({
+          day: 'Day 6',
+          text: 'Admin Aman reopened the trip for itinerary or expense updates.'
+        });
+        saveState();
+        renderAll();
+        toast('Trip reopened for editing.', 'info');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. HEADER RENDERING
+    // -------------------------------------------------------------------------
+    function renderHeader() {
+      const viewerSelect = document.getElementById('viewer-select');
+      viewerSelect.innerHTML = state.members.map(m =>
+        `<option value="${m.id}" ${m.id === state.viewingAs ? 'selected' : ''}>${m.name} (${m.role})</option>`
+      ).join('');
+
+      const routeText = state.stops.map(s => s.city).join(' → ');
+      document.getElementById('header-route-summary').textContent =
+        `${routeText} · ${state.members.length} Travellers`;
+
+      const statusPill = document.getElementById('trip-status-pill');
+      const closeBtn = document.getElementById('close-trip-btn');
+      const banner = document.getElementById('closed-trip-banner');
+
+      if (state.isClosed) {
+        statusPill.className = 'badge badge-closed';
+        statusPill.innerHTML = `<span class="dot" style="background: var(--royal-600);"></span> Closed · Day 6 Final`;
+        closeBtn.className = 'btn btn-dark btn-sm';
+        closeBtn.innerHTML = `<span>Reopen Trip</span>`;
+        banner.classList.remove('hidden');
+      } else {
+        statusPill.className = 'badge badge-active';
+        statusPill.innerHTML = `<span class="dot" style="background: var(--emerald-600);"></span> Active · Day 1–6`;
+        closeBtn.className = 'btn btn-royal btn-sm';
+        closeBtn.innerHTML = `<span>Close Trip (Day 6)</span>`;
+        banner.classList.add('hidden');
+      }
+
+      document.getElementById('badge-expense-count').textContent = state.expenses.length;
+      document.getElementById('badge-member-count').textContent = state.members.length;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. ROUTE TIMELINE, SVG MAP & DESTINATION GUIDE
+    // -------------------------------------------------------------------------
+    function renderRoute() {
+      const container = document.getElementById('route-timeline-container');
+      let totalKm = 0;
+      let totalMins = 0;
+      let html = '';
+
+      state.stops.forEach((stop, idx) => {
+        const selected = stop.id === state.selectedStopId;
+
+        if (idx > 0) {
+          const prev = state.stops[idx - 1];
+          const mode = stop.modeFromPrev || 'Cab';
+          const est = estimateLeg(prev.city, stop.city, mode);
+          totalKm += est.km;
+
+          const hMatch = est.duration.match(/(\d+)h/);
+          const mMatch = est.duration.match(/(\d+)m/);
+          totalMins += (hMatch ? parseInt(hMatch[1], 10) * 60 : 0) + (mMatch ? parseInt(mMatch[1], 10) : 0);
+
+          const badgeCls = MODE_META[mode]?.badgeClass || 'badge-neutral';
+          html += `
+            <div class="leg-connector">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="mode-pill ${badgeCls}">
+                  <span>Transit:</span>
+                  <select onchange="changeStopMode('${stop.id}', this.value)">
+                    ${Object.keys(MODE_META).map(m => `<option value="${m}" ${m === mode ? 'selected' : ''}>${m}</option>`).join('')}
+                  </select>
+                </span>
+                <span style="font-size: 0.74rem; color: var(--text-muted); font-weight: 600;">${est.km} km · ~${est.duration}</span>
+              </div>
+              <button class="btn btn-outline btn-sm" style="padding: 3px 8px; font-size: 0.7rem;" onclick="openAddStopModal(${idx})">
+                + Insert stop
+              </button>
+            </div>
+          `;
+        }
+
+        const pinColor = idx === 0 ? 'var(--royal-600)' : idx === state.stops.length - 1 ? 'var(--emerald-600)' : 'var(--terracotta-600)';
+        html += `
+          <div class="stop-card ${selected ? 'selected' : ''}" onclick="selectStop('${stop.id}')">
+            <div style="display: flex; align-items: center; gap: 11px; min-width: 0;">
+              <div class="stop-index" style="background: ${pinColor};">${idx + 1}</div>
+              <div style="min-width: 0;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <span style="font-weight: 800; font-size: 0.94rem;">${stop.city}</span>
+                  <span class="badge badge-neutral">${stop.dayLabel}</span>
+                  ${stop.badge ? `<span class="badge badge-amber">${stop.badge}</span>` : ''}
+                </div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                  ${CITY_DATA[stop.city]?.tagline || 'Custom Rajasthan Destination'}
+                </div>
+              </div>
+            </div>
+            ${state.stops.length > 2 ? `
+              <button class="btn btn-outline btn-sm" style="padding: 4px 8px; color: var(--rose-600);" onclick="event.stopPropagation(); removeStop('${stop.id}')" title="Remove stop">✕</button>
+            ` : ''}
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+
+      const totalSpend = state.expenses.reduce((s, e) => s + e.amount, 0);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      document.getElementById('kpi-stops').textContent = `${state.stops.length} Cities`;
+      document.getElementById('kpi-distance').textContent = `${totalKm} km`;
+      document.getElementById('kpi-duration').textContent = `~${hrs}h ${mins}m across ${Math.max(0, state.stops.length - 1)} legs`;
+      document.getElementById('kpi-spend').textContent = `₹${totalSpend.toLocaleString('en-IN')}`;
+      document.getElementById('kpi-update').textContent = state.latestRouteNote;
+
+      renderMapSvg();
+      renderDestinationGuide();
+    }
+
+    function getStopCoordinates(stop, idx) {
+      if (CITY_DATA[stop.city]) return CITY_DATA[stop.city].coords;
+      const customSlots = [
+        { x: 195, y: 170 },
+        { x: 140, y: 230 },
+        { x: 325, y: 265 },
+        { x: 475, y: 215 }
+      ];
+      return customSlots[idx % customSlots.length];
+    }
+
+    function renderMapSvg() {
+      const edgesG = document.getElementById('svg-edges-layer');
+      const nodesG = document.getElementById('svg-nodes-layer');
+      const points = state.stops.map((s, i) => ({ ...s, ...getStopCoordinates(s, i), index: i }));
+
+      let edgesHtml = '';
+      for (let i = 0; i < points.length - 1; i++) {
+        const a = points[i];
+        const b = points[i + 1];
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const mode = b.modeFromPrev || 'Cab';
+        const est = estimateLeg(a.city, b.city, mode);
+
+        edgesHtml += `
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round" />
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="url(#routeStrokeGrad)" stroke-width="3" stroke-linecap="round" class="svg-animated-route" />
+          <g transform="translate(${mx}, ${my})">
+            <rect x="-38" y="-11" width="76" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+            <text x="0" y="3.5" text-anchor="middle" font-size="9" font-weight="700" fill="#1e293b">${mode} · ${est.duration}</text>
+          </g>
+        `;
+      }
+
+      let nodesHtml = '';
+      points.forEach((p, idx) => {
+        const isSel = p.id === state.selectedStopId;
+        const fill = idx === 0 ? '#3d4ec0' : idx === points.length - 1 ? '#059669' : '#dc643c';
+        nodesHtml += `
+          <g onclick="selectStop('${p.id}')" style="cursor: pointer;">
+            ${isSel ? `<circle cx="${p.x}" cy="${p.y}" r="18" fill="${fill}" fill-opacity="0.22" />` : ''}
+            <circle cx="${p.x}" cy="${p.y}" r="${isSel ? 13 : 10}" fill="${fill}" stroke="#ffffff" stroke-width="3" />
+            <text x="${p.x}" y="${p.y + 3.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#ffffff">${idx + 1}</text>
+            <g transform="translate(${p.x}, ${p.y - 23})">
+              <rect x="-42" y="-12" width="84" height="20" rx="8" fill="${isSel ? '#0f172a' : '#ffffff'}" stroke="${isSel ? '#0f172a' : '#cbd5e1'}" stroke-width="1" />
+              <text x="0" y="1.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="${isSel ? '#ffffff' : '#0f172a'}">${p.city}</text>
+            </g>
+          </g>
+        `;
+      });
+
+      edgesG.innerHTML = edgesHtml;
+      nodesG.innerHTML = nodesHtml;
+    }
+
+    function renderDestinationGuide() {
+      const box = document.getElementById('destination-guide-container');
+      const stop = state.stops.find(s => s.id === state.selectedStopId) || state.stops[0];
+      const idx = state.stops.findIndex(s => s.id === stop.id);
+      const info = CITY_DATA[stop.city] || {
+        tagline: 'Custom Rajasthan Heritage Stop',
+        sights: ['Historic Old Town Walk', 'Sunset Fort Viewpoint', 'Local Handicraft Market'],
+        food: ['Traditional Rajasthani Thali', 'Masala Kachori', 'Kullhad Chai'],
+        tip: 'Coordinate morning departure times with the group to stay on schedule.'
+      };
+
+      let legInfo = 'Trip Departure Hub (Day 1)';
+      if (idx > 0) {
+        const prev = state.stops[idx - 1];
+        const mode = stop.modeFromPrev || 'Cab';
+        const est = estimateLeg(prev.city, stop.city, mode);
+        legInfo = `${prev.city} → ${stop.city} by ${mode} (${est.km} km · ~${est.duration})`;
+      }
+
+      box.innerHTML = `
+        <div class="card-header" style="background: var(--bg-subtle);">
+          <div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span class="badge badge-terracotta">Stop #${idx + 1}</span>
+              <h3 class="card-title">${stop.city} — Local Destination Guide</h3>
+            </div>
+            <p class="card-subtitle">${info.tagline} · <strong style="color: var(--royal-700);">${legInfo}</strong></p>
+          </div>
+          <span class="badge badge-neutral">${stop.dayLabel}</span>
+        </div>
+        <div class="card-body">
+          <div class="guide-grid">
+            <div class="guide-box sights">
+              <h4 style="color: var(--royal-700);">Top Places to Visit</h4>
+              <ul>
+                ${info.sights.map(s => `<li><span class="dot" style="background: var(--royal-600);"></span><span>${s}</span></li>`).join('')}
+              </ul>
+            </div>
+            <div class="guide-box food">
+              <h4 style="color: var(--terracotta-700);">Must-Try Local Food</h4>
+              <ul>
+                ${info.food.map(f => `<li><span class="dot" style="background: var(--terracotta-600);"></span><span>${f}</span></li>`).join('')}
+              </ul>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>TripSync Note:</strong> ${info.tip}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectStop(id) {
+      state.selectedStopId = id;
+      saveState();
+      renderRoute();
+    }
+
+    function changeStopMode(stopId, newMode) {
+      const stop = state.stops.find(s => s.id === stopId);
+      if (stop) {
+        stop.modeFromPrev = newMode;
+        state.latestRouteNote = `${stop.city} transit set to ${newMode}`;
+        state.activityLog.push({
+          day: stop.dayLabel,
+          text: `Updated travel mode into ${stop.city} to ${newMode}.`
+        });
+        saveState();
+        renderAll();
+        toast(`Travel mode to ${stop.city} updated to ${newMode}.`);
+      }
+    }
+
+    function removeStop(stopId) {
+      if (state.isClosed) {
+        toast('Trip is closed on Day 6. Reopen trip to edit route.', 'warning');
+        return;
+      }
+      const target = state.stops.find(s => s.id === stopId);
+      state.stops = state.stops.filter(s => s.id !== stopId);
+      if (state.stops.length > 0) state.stops[0].modeFromPrev = null;
+      if (state.selectedStopId === stopId && state.stops.length > 0) {
+        state.selectedStopId = state.stops[0].id;
+      }
+      state.latestRouteNote = `Removed ${target?.city || 'stop'}`;
+      saveState();
+      renderAll();
+      toast(`Removed ${target?.city} from route.`, 'info');
+    }
+
+    function openAddStopModal(insertIndex = null) {
+      if (state.isClosed) {
+        toast('Trip is closed on Day 6. Reopen trip to add stops.', 'warning');
+        return;
+      }
+      const posSel = document.getElementById('input-stop-pos');
+      let opts = '';
+      for (let i = 1; i <= state.stops.length; i++) {
+        const prev = state.stops[i - 1].city;
+        const next = state.stops[i]?.city;
+        const label = next ? `Between ${prev} & ${next}` : `After ${prev} (End of route)`;
+        const sel = (insertIndex === i || (insertIndex === null && i === state.stops.length)) ? 'selected' : '';
+        opts += `<option value="${i}" ${sel}>${label}</option>`;
+      }
+      posSel.innerHTML = opts;
+      document.getElementById('input-stop-city').value = '';
+      document.getElementById('modal-add-stop').classList.remove('hidden');
+    }
+
+    function closeAddStopModal() {
+      document.getElementById('modal-add-stop').classList.add('hidden');
+    }
+
+    function handleAddStop(e) {
+      e.preventDefault();
+      const raw = document.getElementById('input-stop-city').value.trim();
+      if (!raw) return;
+      const city = raw.charAt(0).toUpperCase() + raw.slice(1);
+      const idx = parseInt(document.getElementById('input-stop-pos').value, 10);
+      const dayLabel = document.getElementById('input-stop-day').value;
+      const mode = document.getElementById('input-stop-mode').value;
+
+      const newStop = {
+        id: 'stop-' + Date.now(),
+        city,
+        dayLabel,
+        modeFromPrev: mode,
+        badge: `Added ${dayLabel}`
+      };
+      state.stops.splice(idx, 0, newStop);
+      state.selectedStopId = newStop.id;
+      state.latestRouteNote = `${city} added (${dayLabel})`;
+      state.activityLog.push({
+        day: dayLabel,
+        text: `Inserted new stop ${city} (${mode} transit). Route updated for all ${state.members.length} members.`
+      });
+      saveState();
+      closeAddStopModal();
+      renderAll();
+      toast(`Added ${city} to route! Synced for all members.`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. EXPENSES & JOIN-DATE-AWARE FAIR SPLITS
+    // -------------------------------------------------------------------------
+    function renderExpenses() {
+      const list = document.getElementById('expenses-list');
+      const dayFilter = document.getElementById('expense-day-filter').value;
+      const items = state.expenses
+        .filter(e => dayFilter === 'all' || String(e.day) === dayFilter)
+        .sort((a, b) => a.day - b.day);
+
+      if (items.length === 0) {
+        list.innerHTML = `
+          <div class="card"><div class="card-body" style="text-align: center; padding: 32px;">
+            <div style="font-weight: 700;">No expenses recorded for this day filter.</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">Click "+ Add Expense" to log a shared cost.</div>
+          </div></div>
+        `;
+        return;
+      }
+
+      list.innerHTML = items.map(exp => {
+        const payer = state.members.find(m => m.id === exp.paidBy) || { name: 'Unknown' };
+        const perHead = exp.participants.length > 0 ? exp.amount / exp.participants.length : 0;
+        const excluded = state.members.filter(m => !exp.participants.includes(m.id));
+
+        return `
+          <div class="expense-card">
+            <div style="flex: 1; min-width: 240px;">
+              <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                <span class="badge" style="background: var(--text-primary); color: #fff;">Day ${exp.day}</span>
+                <span class="badge badge-neutral">${exp.category}</span>
+                <strong style="font-size: 0.96rem;">${exp.title}</strong>
+              </div>
+              <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 5px;">
+                Paid by <strong>${payer.name}</strong> · Split equally among
+                <strong style="color: var(--royal-700);">${exp.participants.length} members</strong>
+                (<strong>₹${Math.round(perHead).toLocaleString('en-IN')}/person</strong>)
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px;">
+                ${exp.participants.map(pid => {
+                  const m = state.members.find(x => x.id === pid);
+                  return m ? `<span class="participant-chip chip-included">✓ ${m.name}</span>` : '';
+                }).join('')}
+                ${excluded.map(m => `
+                  <span class="participant-chip chip-excluded" title="Joined on Day ${m.joinedDay}">
+                    ✕ ${m.name} (Joined Day ${m.joinedDay})
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+              <div style="font-size: 1.25rem; font-weight: 800;">₹${exp.amount.toLocaleString('en-IN')}</div>
+              ${!state.isClosed
+                ? `<button class="btn btn-outline btn-sm" style="color: var(--rose-600); padding: 3px 8px; font-size: 0.7rem;" onclick="deleteExpense('${exp.id}')">Remove</button>`
+                : `<span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 600;">Locked</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openAddExpenseModal() {
+      if (state.isClosed) {
+        toast('Trip is closed on Day 6. Reopen trip to add expenses.', 'warning');
+        return;
+      }
+      const payerSel = document.getElementById('input-exp-payer');
+      payerSel.innerHTML = state.members.map(m =>
+        `<option value="${m.id}" ${m.id === state.viewingAs ? 'selected' : ''}>${m.name} (Joined Day ${m.joinedDay})</option>`
+      ).join('');
+
+      document.getElementById('input-exp-title').value = '';
+      document.getElementById('input-exp-amount').value = '';
+      document.getElementById('input-exp-day').value = '4';
+      document.getElementById('input-exp-auto-join').checked = true;
+      syncExpenseParticipantsUI();
+      document.getElementById('modal-add-expense').classList.remove('hidden');
+    }
+
+    function closeAddExpenseModal() {
+      document.getElementById('modal-add-expense').classList.add('hidden');
+    }
+
+    function syncExpenseParticipantsUI() {
+      const day = parseInt(document.getElementById('input-exp-day').value, 10);
+      const autoJoin = document.getElementById('input-exp-auto-join').checked;
+      const grid = document.getElementById('expense-participants-grid');
+
+      grid.innerHTML = state.members.map(m => {
+        const eligible = m.joinedDay <= day;
+        const checked = autoJoin ? eligible : true;
+        return `
+          <label class="checkbox-item" style="${!eligible && autoJoin ? 'opacity: 0.65; background: var(--bg-muted);' : ''}">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+              <input type="checkbox" name="exp-part" value="${m.id}" ${checked ? 'checked' : ''} />
+              ${m.name}
+            </span>
+            <span class="badge ${eligible ? 'badge-active' : 'badge-amber'}" style="font-size: 0.65rem; padding: 1px 6px;">
+              Day ${m.joinedDay}+
+            </span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function handleAddExpense(e) {
+      e.preventDefault();
+      const title = document.getElementById('input-exp-title').value.trim();
+      const amount = parseFloat(document.getElementById('input-exp-amount').value);
+      const day = parseInt(document.getElementById('input-exp-day').value, 10);
+      const paidBy = document.getElementById('input-exp-payer').value;
+      const category = document.getElementById('input-exp-category').value;
+      const participants = Array.from(document.querySelectorAll('input[name="exp-part"]:checked')).map(cb => cb.value);
+
+      if (participants.length === 0) {
+        toast('Select at least one participant to split this expense.', 'warning');
+        return;
+      }
+
+      const payer = state.members.find(m => m.id === paidBy);
+      state.expenses.push({
+        id: 'exp-' + Date.now(),
+        title,
+        amount,
+        paidBy,
+        day,
+        category,
+        participants
+      });
+      state.activityLog.push({
+        day: `Day ${day}`,
+        text: `${payer?.name || 'Member'} logged "${title}" (₹${amount.toLocaleString('en-IN')}) split among ${participants.length} members.`
+      });
+      state.settledKeys = [];
+      saveState();
+      closeAddExpenseModal();
+      renderAll();
+      toast(`Recorded "${title}" (₹${amount.toLocaleString('en-IN')}).`);
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(e => e.id !== id);
+      state.settledKeys = [];
+      saveState();
+      renderAll();
+      toast('Expense removed and balances updated.', 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. MEMBERS, INVITE DRAWER & ACTIVITY LOG
+    // -------------------------------------------------------------------------
+    function renderMembersAndLog() {
+      document.getElementById('members-count-pill').textContent = `${state.members.length} Travellers`;
+      const membersList = document.getElementById('members-list');
+
+      membersList.innerHTML = state.members.map(m => `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--bg-muted);">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div class="avatar-circle" style="background: ${m.color};">${m.name.charAt(0).toUpperCase()}</div>
+            <div>
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <strong style="font-size: 0.92rem;">${m.name}</strong>
+                <span class="badge ${m.role === 'Admin' ? 'badge-royal' : 'badge-neutral'}">${m.role}</span>
+              </div>
+              <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
+                ${m.joinedDay === 1 ? 'Joined at trip creation (Day 1)' : `Joined via invite link on Day ${m.joinedDay}`}
+              </div>
+            </div>
+          </div>
+          <span class="badge ${m.joinedDay === 1 ? 'badge-active' : 'badge-amber'}">
+            Join Date: Day ${m.joinedDay}
+          </span>
+        </div>
+      `).join('');
+
+      const logContainer = document.getElementById('activity-log-list');
+      logContainer.innerHTML = state.activityLog.map(item => `
+        <div class="activity-item">
+          <span class="badge badge-neutral" style="flex-shrink: 0;">${item.day}</span>
+          <span style="color: var(--text-secondary);">${item.text}</span>
+        </div>
+      `).join('');
+    }
+
+    function openInviteDrawer() {
+      document.getElementById('modal-invite-drawer').classList.remove('hidden');
+    }
+
+    function closeInviteDrawer() {
+      document.getElementById('modal-invite-drawer').classList.add('hidden');
+    }
+
+    function copyInviteLink(fieldId = 'invite-url-field') {
+      const input = document.getElementById(fieldId);
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        toast('Invite link copied to clipboard!');
+      } catch (e) {
+        toast('Invite link: ' + input.value, 'info');
+      }
+    }
+
+    function handleJoinMember(e, source = 'tab') {
+      e.preventDefault();
+      if (state.isClosed) {
+        toast('Trip is closed on Day 6. Reopen trip to add members.', 'warning');
+        return;
+      }
+      const nameEl = document.getElementById(source === 'drawer' ? 'drawer-member-name' : 'sim-member-name');
+      const dayEl = document.getElementById(source === 'drawer' ? 'drawer-member-day' : 'sim-member-day');
+      const rawName = nameEl.value.trim();
+      if (!rawName) return;
+
+      const joinedDay = parseInt(dayEl.value, 10);
+      const palette = ['#7c3aed', '#0891b2', '#db2777', '#4f46e5', '#16a34a'];
+      const newMember = {
+        id: 'member-' + Date.now(),
+        name: rawName.charAt(0).toUpperCase() + rawName.slice(1),
+        role: 'Member',
+        joinedDay,
+        color: palette[state.members.length % palette.length]
+      };
+
+      state.members.push(newMember);
+
+      // Include new member in existing expenses on or after their join day
+      state.expenses.forEach(exp => {
+        if (exp.day >= joinedDay && !exp.participants.includes(newMember.id)) {
+          exp.participants.push(newMember.id);
+        }
+      });
+
+      state.activityLog.push({
+        day: `Day ${joinedDay}`,
+        text: `${newMember.name} joined via invite link (Join Date: Day ${joinedDay}). Expenses prior to Day ${joinedDay} are excluded.`
+      });
+
+      nameEl.value = '';
+      state.settledKeys = [];
+      saveState();
+      if (source === 'drawer') closeInviteDrawer();
+      renderAll();
+      toast(`${newMember.name} joined on Day ${joinedDay}! Ledgers recalculated.`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. GREEDY SETTLEMENT ENGINE & PURE SVG/CSS ANALYTICS CHARTS
+    // -------------------------------------------------------------------------
+    function calculateSettlements() {
+      const ledger = {};
+      state.members.forEach(m => {
+        ledger[m.id] = { member: m, paid: 0, share: 0, net: 0 };
+      });
+
+      state.expenses.forEach(exp => {
+        if (ledger[exp.paidBy]) {
+          ledger[exp.paidBy].paid += exp.amount;
+        }
+        if (exp.participants.length > 0) {
+          const splitAmt = exp.amount / exp.participants.length;
+          exp.participants.forEach(pid => {
+            if (ledger[pid]) ledger[pid].share += splitAmt;
+          });
+        }
+      });
+
+      const debtors = [];
+      const creditors = [];
+
+      Object.values(ledger).forEach(row => {
+        row.net = Math.round((row.paid - row.share) * 100) / 100;
+        if (row.net < -0.5) {
+          debtors.push({ id: row.member.id, name: row.member.name, amount: Math.abs(row.net) });
+        } else if (row.net > 0.5) {
+          creditors.push({ id: row.member.id, name: row.member.name, amount: row.net });
+        }
+      });
+
+      // Greedy cash-flow minimisation
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const transfers = [];
+      let i = 0;
+      let j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        const rounded = Math.round(pay);
+        if (rounded > 0) {
+          transfers.push({
+            key: `${debtors[i].id}->${creditors[j].id}:${rounded}`,
+            fromName: debtors[i].name,
+            toName: creditors[j].name,
+            amount: rounded
+          });
+        }
+        debtors[i].amount -= pay;
+        creditors[j].amount -= pay;
+        if (debtors[i].amount < 0.5) i++;
+        if (creditors[j].amount < 0.5) j++;
+      }
+
+      return { rows: Object.values(ledger), transfers };
+    }
+
+    function toggleTransferSettled(key) {
+      const idx = state.settledKeys.indexOf(key);
+      if (idx >= 0) {
+        state.settledKeys.splice(idx, 1);
+      } else {
+        state.settledKeys.push(key);
+        toast('Transfer marked as settled!');
+      }
+      saveState();
+      renderSettlement();
+    }
+
+    function renderSettlement() {
+      const { rows, transfers } = calculateSettlements();
+      const totalSpend = state.expenses.reduce((s, e) => s + e.amount, 0);
+      const avgSpend = state.members.length > 0 ? Math.round(totalSpend / state.members.length) : 0;
+
+      document.getElementById('settle-kpi-total').textContent = `₹${totalSpend.toLocaleString('en-IN')}`;
+      document.getElementById('settle-kpi-exp-count').textContent = `Across ${state.expenses.length} shared expenses`;
+      document.getElementById('settle-kpi-avg').textContent = `₹${avgSpend.toLocaleString('en-IN')}`;
+      document.getElementById('settle-kpi-members').textContent = `${state.members.length} Members`;
+
+      const statusEl = document.getElementById('settle-kpi-status');
+      const linkEl = document.getElementById('settle-status-link');
+      if (state.isClosed) {
+        statusEl.textContent = 'Closed (Day 6)';
+        statusEl.style.color = 'var(--royal-700)';
+        linkEl.textContent = 'Reopen Trip as Admin →';
+      } else {
+        statusEl.textContent = 'Active (Day 1–6)';
+        statusEl.style.color = 'var(--emerald-600)';
+        linkEl.textContent = 'Close Trip (Day 6) as Admin →';
+      }
+
+      // Minimised Transfers
+      document.getElementById('transfer-count-badge').textContent = `${transfers.length} Payment${transfers.length === 1 ? '' : 's'}`;
+      const transfersBox = document.getElementById('minimised-transfers-container');
+
+      if (transfers.length === 0) {
+        transfersBox.innerHTML = `<div style="padding: 18px; text-align: center; background: var(--emerald-50); border-radius: var(--radius-md); color: var(--emerald-700); font-weight: 700; font-size: 0.85rem;">All balances are completely settled (₹0 pending)!</div>`;
+      } else {
+        transfersBox.innerHTML = transfers.map(t => {
+          const isDone = state.settledKeys.includes(t.key);
+          return `
+            <div class="transfer-row ${isDone ? 'settled' : ''}">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="badge" style="background: var(--rose-50); color: var(--rose-700); border-color: var(--rose-200);">${t.fromName}</span>
+                <span style="font-size: 0.76rem; color: var(--text-muted); font-weight: 600;">pays →</span>
+                <span class="badge badge-active">${t.toName}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <strong style="font-size: 1.05rem; ${isDone ? 'text-decoration: line-through; color: var(--text-muted);' : ''}">₹${t.amount.toLocaleString('en-IN')}</strong>
+                <button class="btn btn-sm ${isDone ? 'btn-primary' : 'btn-outline'}" style="${isDone ? 'background: var(--emerald-600);' : ''}" onclick="toggleTransferSettled('${t.key}')">
+                  ${isDone ? '✓ Settled' : 'Mark Settled'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Member Ledger Breakdown
+      const ledgerBox = document.getElementById('member-ledger-container');
+      ledgerBox.innerHTML = rows.map(r => {
+        const net = Math.round(r.net);
+        const badgeStyle = net > 0
+          ? 'background: var(--emerald-50); color: var(--emerald-700); border-color: var(--emerald-200);'
+          : net < 0
+            ? 'background: var(--rose-50); color: var(--rose-700); border-color: var(--rose-200);'
+            : 'background: var(--bg-muted); color: var(--text-secondary);';
+        const netText = net > 0
+          ? `+₹${net.toLocaleString('en-IN')} gets back`
+          : net < 0
+            ? `-₹${Math.abs(net).toLocaleString('en-IN')} owes`
+            : '₹0 settled';
+
+        return `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 20px; border-bottom: 1px solid var(--bg-muted);">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div class="avatar-circle" style="width: 34px; height: 34px; font-size: 0.8rem; background: ${r.member.color};">${r.member.name.charAt(0)}</div>
+              <div>
+                <div style="font-weight: 700; font-size: 0.88rem;">${r.member.name} <span style="font-weight: 500; font-size: 0.72rem; color: var(--text-muted);">· Day ${r.member.joinedDay}+</span></div>
+                <div style="font-size: 0.75rem; color: var(--text-secondary);">
+                  Paid <strong>₹${Math.round(r.paid).toLocaleString('en-IN')}</strong> · Fair Share <strong>₹${Math.round(r.share).toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+            </div>
+            <span class="badge" style="${badgeStyle}">${netText}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Pure CSS Category-wise Spend Chart
+      const catTotals = {};
+      state.expenses.forEach(e => {
+        catTotals[e.category] = (catTotals[e.category] || 0) + e.amount;
+      });
+      const catColors = {
+        'Accommodation': '#3d4ec0',
+        'Food': '#dc643c',
+        'Transport': '#059669',
+        'Activities': '#d97706'
+      };
+      const catBox = document.getElementById('category-chart-container');
+      const catEntries = Object.entries(catTotals);
+
+      if (catEntries.length === 0) {
+        catBox.innerHTML = `<div style="font-size: 0.8rem; color: var(--text-muted);">No expenses to chart.</div>`;
+      } else {
+        catBox.innerHTML = catEntries.map(([cat, val]) => {
+          const pct = totalSpend > 0 ? Math.round((val / totalSpend) * 100) : 0;
+          const color = catColors[cat] || '#6366f1';
+          return `
+            <div class="cat-row">
+              <div class="cat-row-top">
+                <span>${cat} (${pct}%)</span>
+                <span>₹${val.toLocaleString('en-IN')}</span>
+              </div>
+              <div class="cat-track">
+                <div class="cat-fill" style="width: ${pct}%; background: ${color};"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Pure CSS Day-wise Spend Bar Chart (Day 1 to Day 6)
+      const daySums = [1, 2, 3, 4, 5, 6].map(d => ({
+        day: `Day ${d}`,
+        amount: state.expenses.filter(e => e.day === d).reduce((s, e) => s + e.amount, 0)
+      }));
+      const maxDay = Math.max(...daySums.map(x => x.amount), 1);
+      const dayBox = document.getElementById('day-chart-container');
+
+      dayBox.innerHTML = `
+        <div class="bar-chart-container">
+          ${daySums.map(item => {
+            const heightPct = Math.round((item.amount / maxDay) * 100);
+            return `
+              <div class="bar-col">
+                <div class="bar-val">${item.amount > 0 ? '₹' + item.amount.toLocaleString('en-IN') : '₹0'}</div>
+                <div class="bar-fill" style="height: ${Math.max(heightPct, 4)}%; background: ${item.amount > 0 ? 'var(--terracotta-500)' : 'var(--border-light)'};"></div>
+                <div class="bar-lbl">${item.day}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. INITIALIZE APPLICATION
+    // -------------------------------------------------------------------------
+    function renderAll() {
+      renderHeader();
+      renderRoute();
+      renderExpenses();
+      renderMembersAndLog();
+      if (activeTab === 'settlement') {
+        renderSettlement();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+</body>
+</html>
